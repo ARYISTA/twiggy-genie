@@ -1,5 +1,13 @@
-import type { MenuResult, SearchResult } from "@twiggy/contracts";
-import { containsWords, minutesLimit, wantsJain, wantsSpicy, wordsOf } from "./language.ts";
+import type { Dish, MenuResult, SearchResult } from "@twiggy/contracts";
+import {
+  containsWords,
+  hasSeveralWishes,
+  minutesLimit,
+  wantsJain,
+  wantsSpicy,
+  wantsToSwap,
+  wordsOf,
+} from "./language.ts";
 
 /** What this message's lookups said about a dish. */
 export type DishFacts = {
@@ -11,8 +19,20 @@ export type DishFacts = {
   minutes: number | null;
   restaurant: { id: string; name: string; cuisine: string };
 };
+const toFacts = (d: Dish, r: DishFacts["restaurant"]): DishFacts => ({
+  id: d.id,
+  name: d.name,
+  price: d.price,
+  spice: d.spice_level,
+  jain: d.jain_friendly && d.veg_type === "veg",
+  minutes: d.eta?.minutes ?? null,
+  restaurant: { id: r.id, name: r.name, cuisine: r.cuisine },
+});
 /** A dish as the user sees its name, without "(Regular)" and similar. */
 export const plainName = (name: string) => name.replace(/\s*\(.*/, "").toLowerCase();
+
+type Wish = { dish: string[]; restaurant: string[]; found: boolean };
+const allWords = (w: Wish) => [...w.dish, ...w.restaurant];
 
 const MAX_LOOKUPS = 6;
 const MAX_FRUITLESS = 3;
@@ -28,7 +48,9 @@ export class Lookups {
   readonly reasons: { reason: string; message: string }[] = [];
   readonly #seen = new Set<string>();
   /** Searches in the user's own words, and whether they found something. */
-  readonly #wanted: { words: string[]; found: boolean }[] = [];
+  readonly #wanted: Wish[] = [];
+  /** The closest dishes to what the user asked for, when that is not available. */
+  #alternatives: DishFacts[] = [];
   readonly #text: string;
   #count = 0;
   #fruitless = 0;
@@ -72,13 +94,18 @@ export class Lookups {
       this.reasons.push(result.no_match);
     }
     // Only the words that the server looked up as a name. "Jain" and "gluten free" became filters.
-    const asked = [result.understood?.dish, result.understood?.cuisine]
-      .filter((x) => typeof x === "string")
-      .flatMap(wordsOf);
-    // A word that names nothing, such as "light", is no dish the user could have meant.
-    if (asked.length && result.no_match?.reason !== "UNKNOWN_NAME" && containsWords(asked, this.#text)) {
-      this.#wanted.push({ words: asked, found: result.total > 0 });
+    const { dish, cuisine, restaurant } = result.understood ?? {};
+    const wish: Wish = {
+      dish: wordsOf(dish ?? cuisine ?? ""),
+      restaurant: wordsOf(restaurant ?? ""),
+      found: result.total > 0,
+    };
+    if (allWords(wish).length && containsWords(allWords(wish), this.#text)) {
+      this.#wanted.push(wish);
+      const others = result.no_match?.alternatives ?? [];
+      if (others.length) this.#alternatives = others.map((d) => toFacts(d, d.restaurant));
     }
+    for (const d of result.no_match?.alternatives ?? []) this.#add(d, d.restaurant);
     this.learn(result);
   }
   learn(result: SearchResult) {
@@ -91,16 +118,8 @@ export class Lookups {
   learnMenu(result: MenuResult) {
     for (const d of result.dishes) if (d.can_order) this.#add(d, result.restaurant);
   }
-  #add(d: SearchResult["restaurants"][number]["dishes"][number], r: DishFacts["restaurant"]) {
-    this.dishes.set(d.id, {
-      id: d.id,
-      name: d.name,
-      price: d.price,
-      spice: d.spice_level,
-      jain: d.jain_friendly && d.veg_type === "veg",
-      minutes: d.eta?.minutes ?? null,
-      restaurant: { id: r.id, name: r.name, cuisine: r.cuisine },
-    });
+  #add(d: Dish, r: DishFacts["restaurant"]) {
+    this.dishes.set(d.id, toFacts(d, r));
   }
 
   /** Why this dish is not what the message asked for, or null. It never replaces the server's own rules. */
@@ -115,12 +134,18 @@ export class Lookups {
     const specific = this.#wanted.filter(
       (w) =>
         !this.#wanted.some(
-          (o) => o.words.length > w.words.length && w.words.every((x) => o.words.includes(x)),
+          (o) => allWords(o).length > allWords(w).length && allWords(w).every((x) => allWords(o).includes(x)),
         ),
     );
-    const text = `${dish.name} ${dish.restaurant.name} ${dish.restaurant.cuisine}`;
-    if (missing && !specific.some((w) => containsWords(w.words, text))) {
-      return `The user asked for "${specific.map((w) => w.words.join(" ")).join(", ")}", and ${dish.name} is something else.`;
+    // A dish must match by its own name or cuisine. The name of its restaurant proves nothing about it.
+    const matches = (w: Wish) =>
+      containsWords(w.dish, `${dish.name} ${dish.restaurant.cuisine}`) &&
+      containsWords(w.restaurant, dish.restaurant.name);
+    // When the wish was found, another dish can still be right in a longer message or a swap.
+    const oneWish = specific.length > 0 && !hasSeveralWishes(this.#text) && !wantsToSwap(this.#text);
+    const saidId = wordsOf(this.#text).includes(dish.id.toLowerCase());
+    if ((missing || oneWish) && !saidId && !specific.some(matches)) {
+      return `The user asked for "${specific.map((w) => allWords(w).join(" ")).join(", ")}", and ${dish.name} is something else.`;
     }
     if (jain && !dish.jain) return `The user asked for Jain food, and ${dish.name} is not.`;
     if (spicy && dish.spice < SPICY) return `The user asked for spicy food, and ${dish.name} is not.`;
@@ -148,11 +173,21 @@ export class Lookups {
       ...(profile.diet === "nonveg" ? [] : [`your ${profile.diet} diet`]),
       ...(profile.allergens.length ? [`your allergies (${profile.allergens.join(", ")})`] : []),
     ];
-    return [
+    const why = [
       reasons.length ? "I could not find what you asked for." : "Sorry, I could not finish that.",
       ...reasons,
       ...(rules.length ? [`I always keep to ${rules.join(" and ")}.`] : []),
-      "Nothing was ordered. Would you like a different dish, cuisine or limit?",
     ].join(" ");
+    const others = this.#alternatives.map((d) => `- ${d.name} from ${d.restaurant.name}: ₹${d.price}`);
+    return others.length
+      ? [
+          why,
+          "",
+          "The closest dishes you can order:",
+          ...others,
+          "",
+          "Would you like one of these? Nothing was ordered.",
+        ].join("\n")
+      : `${why} Nothing was ordered. Would you like a different dish, cuisine or limit?`;
   }
 }

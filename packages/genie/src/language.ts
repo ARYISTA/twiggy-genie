@@ -132,6 +132,10 @@ export const wantsSpicy = (text: string): boolean =>
 export const wantsJain = (text: string): boolean =>
   /(?<!\b(?:not|non|no) )\bjain\b/.test(words(text)) && !/\bor\b/.test(words(text));
 
+/** The message names more than one thing, such as "a dosa and something sweet". */
+export const hasSeveralWishes = (text: string): boolean =>
+  /[,&]/.test(text) || /\b(and|also|plus|with|aur|or|ya)\b/.test(words(text));
+
 /** The longest delivery time in the message, such as 30 for "arrives in 30 minutes". */
 export function minutesLimit(text: string): number | null {
   const found = [

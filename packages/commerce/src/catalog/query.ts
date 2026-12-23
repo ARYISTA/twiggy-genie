@@ -1,7 +1,7 @@
 import type { SearchInput, SearchResult } from "@twiggy/contracts";
 import { ALLERGEN_WORDS } from "../policy/policy.ts";
 
-export type Filters = Omit<NonNullable<SearchResult["understood"]>, "dish" | "cuisine">;
+export type Filters = Omit<NonNullable<SearchResult["understood"]>, "dish" | "cuisine" | "restaurant">;
 
 const SPICY = 4;
 const MILD = 2;
@@ -11,7 +11,7 @@ export const NOT_A_NAME = new Set(
   (
     "food foods dish dishes meal meals lunch dinner breakfast snack snacks restaurant restaurants something anything some " +
     "any a an the for of and or with in from at please light heavy filling tasty delicious yummy good nice best great " +
-    "cheap quick fast fresh hot plain simple crispy popular famous"
+    "cheap quick fast fresh hot plain simple crispy popular famous kuch khana"
   ).split(" "),
 );
 
@@ -64,6 +64,38 @@ export function readConstraints(text: string): { rest: string; filters: Filters 
 
 const nameWords = (text: string) =>
   (text.match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => !NOT_A_NAME.has(w.toLowerCase()));
+
+const lowerWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const isNumber = (word: string | undefined) => word !== undefined && /^\d+$/.test(word);
+
+/**
+ * Separates a restaurant's name from the dish in a search such as "dosa Chaat Hub 1". Only a full name counts, with or
+ * without its number. One shared word is not enough: "biryani" is a dish, also where a "Biryani Express" exists.
+ */
+export function splitRestaurant(
+  query: string,
+  restaurantNames: Iterable<string>,
+): { dish: string; restaurant: string } {
+  const said = query.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const lower = said.map((w) => w.toLowerCase());
+  let best = { start: 0, length: 0 };
+  for (const name of restaurantNames) {
+    const full = lowerWords(name);
+    const base = isNumber(full.at(-1)) ? full.slice(0, -1) : full;
+    for (const tried of [full, ...(base.length > 1 ? [base] : [])]) {
+      const start = lower.findIndex((_, i) => tried.every((w, j) => lower[i + j] === w));
+      if (start < 0 || tried.length <= best.length) continue;
+      // "Spice House 7" does not exist, so it must not become "any Spice House".
+      if (tried === base && base !== full && isNumber(lower[start + tried.length])) continue;
+      best = { start, length: tried.length };
+    }
+  }
+  const end = best.start + best.length;
+  return {
+    restaurant: said.slice(best.start, end).join(" "),
+    dish: [...said.slice(0, best.start), ...said.slice(end)].join(" "),
+  };
+}
 
 const highest = (...values: (number | undefined)[]) => {
   const given = values.filter((v) => v !== undefined);

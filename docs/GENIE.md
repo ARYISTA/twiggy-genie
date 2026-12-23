@@ -44,7 +44,10 @@ A model that gets empty results tends to keep guessing. Code limits that for eac
 - "Something nice" gets a question without a model call.
 - A restaurant that the user names is looked up by code. If it does not exist, is closed or is in another city, code says
   so. Nothing from another restaurant can be added in that message.
-- A dish is refused when the user asked for another one that is not available, for spicy food or for a faster delivery.
+- A dish is refused when the user asked for another one, for Jain or spicy food, or for a faster delivery. Its own name or
+  cuisine must match the request. The name of its restaurant does not count: "Biryani Express 93" sells kathi rolls.
+- When a dish is not available, search lists up to three alternatives that share the most words with it and can be ordered
+  now. If no dish shares a word, there are none. The user must choose one before it can be added.
   "The first one" can only mean a dish from the last offer.
 
 These rules read simple wording in English and Hinglish. Answers written by code are in English.

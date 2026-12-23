@@ -31,7 +31,10 @@ export function compact(tool: string, result: Record<string, unknown>): unknown 
           dishes: x.dishes.map(dish),
         })),
         blocked: r.blocked,
-        ...(r.no_match && { no_match: r.no_match.message }),
+        ...(r.no_match && {
+          no_match: r.no_match.message,
+          alternatives: r.no_match.alternatives.map((d) => ({ ...dish(d), restaurant: d.restaurant.name })),
+        }),
       };
     }
     case "get_menu": {

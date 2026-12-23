@@ -130,7 +130,7 @@ export const searchInputSchema = z.strictObject({
     .max(100)
     .optional()
     .describe(
-      "Words from a dish, restaurant or cuisine name, such as 'paneer biryani'. Every word must match. " +
+      "A dish or cuisine, such as 'paneer biryani', a full restaurant name, such as 'Chaat Hub 1', or both. Every word must match. " +
         "Use the filters for diet, allergens, spice, price and time.",
     ),
   city: citySchema
@@ -180,7 +180,9 @@ export const searchResultSchema = z.object({
   /** How the words of `query` and `cuisine` were read: the name that was looked up, and the words that became filters. */
   understood: z
     .object({
+      /** Compared with dish names and cuisines only, never with a restaurant's name. */
       dish: z.string().nullable(),
+      restaurant: z.string().optional(),
       cuisine: z.string().optional(),
       veg_only: z.literal(true).optional(),
       jain_only: z.literal(true).optional(),
@@ -190,7 +192,16 @@ export const searchResultSchema = z.object({
     })
     .optional(),
   /** Only when nothing was found. */
-  no_match: z.object({ reason: z.enum(NO_MATCH_REASONS), message: z.string() }).optional(),
+  no_match: z
+    .object({
+      reason: z.enum(NO_MATCH_REASONS),
+      message: z.string(),
+      /** Similar dishes that this user can order now. Never the dish that was asked for, so ask before adding one. */
+      alternatives: z.array(
+        dishSchema.extend({ restaurant: restaurantSchema.pick({ id: true, name: true, cuisine: true }) }),
+      ),
+    })
+    .optional(),
 });
 export type SearchResult = z.infer<typeof searchResultSchema>;
 

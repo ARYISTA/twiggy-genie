@@ -16,7 +16,7 @@ import { CommerceError } from "../errors.ts";
 import { dishProblems, isJain } from "../policy/policy.ts";
 import { availabilityOf } from "./availability.ts";
 import { explainNoMatch } from "./no-match.ts";
-import { readQuery } from "./query.ts";
+import { readQuery, splitRestaurant } from "./query.ts";
 
 export type RestaurantRow = typeof restaurants.$inferSelect;
 export type DishRow = typeof dishes.$inferSelect;
@@ -71,6 +71,11 @@ export async function searchRestaurants(
   rawInput: SearchInput,
 ): Promise<SearchResult> {
   const { input, understood } = readQuery(searchInputSchema.parse(rawInput));
+  const names = input.query ? await ctx.db.select({ name: restaurants.name }).from(restaurants) : [];
+  const wanted = splitRestaurant(
+    input.query ?? "",
+    names.map((r) => r.name),
+  );
   const user = await getUser(ctx.db, userId);
   const location = await deliveryLocation(ctx.db, user);
   const profile = { diet: user.diet, allergens: [...user.allergens, ...(input.exclude_allergens ?? [])] };
@@ -85,9 +90,11 @@ export async function searchRestaurants(
     .innerJoin(dishes, eq(dishes.restaurantId, restaurants.id))
     .where(eq(restaurants.city, city));
 
+  // A restaurant's name says nothing about a dish: "Biryani Express 93" sells kathi rolls.
   const named = (r: RestaurantRow, d: DishRow) =>
     (!input.cuisine || r.cuisine.toLowerCase() === input.cuisine.toLowerCase()) &&
-    (!input.query || matchesQuery(input.query, `${d.name} ${r.name} ${r.cuisine}`));
+    matchesQuery(wanted.dish, `${d.name} ${r.cuisine}`) &&
+    matchesQuery(wanted.restaurant, r.name);
   const found = new Map<string, { row: RestaurantRow; dishes: Dish[] }>();
   const reasons = new Set<string>();
   let blockedCount = 0;
@@ -121,20 +128,23 @@ export async function searchRestaurants(
       .from(restaurants)
       .innerJoin(dishes, eq(dishes.restaurantId, restaurants.id))
       .orderBy(asc(dishes.id));
-    const candidates = all
-      .filter(({ r, d }) => named(r, d))
-      .map(({ r, d }) => ({
+    const candidates = all.map(({ r, d }) => {
+      const dish = toDish(ctx, d, r, r.city === location.city ? location : null);
+      return {
         d,
         r,
+        dish,
+        named: named(r, d),
         open: availabilityOf(r, ctx.serviceClock).acceptsOrders,
-        eta: r.city === location.city ? toDish(ctx, d, r, location).eta : null,
+        eta: dish.eta,
         problems: [
           ...dishProblems(d, profile),
           ...(input.veg_only && d.vegType !== "veg" ? [{ message: `${d.name} is not vegetarian.` }] : []),
           ...(input.jain_only && !isJain(d) ? [{ message: `${d.name} is not Jain.` }] : []),
         ],
-      }));
-    return explainNoMatch(input, city, candidates);
+      };
+    });
+    return explainNoMatch({ ...input, ...wanted }, { search: city, delivery: location.city }, candidates);
   };
 
   const ranked = [...found.values()].sort(
@@ -151,7 +161,13 @@ export async function searchRestaurants(
         .slice(0, DISHES_PER_RESTAURANT),
     })),
     blocked: { count: blockedCount, reasons: [...reasons] },
-    ...(understood && { understood }),
+    ...(understood && {
+      understood: {
+        ...understood,
+        dish: wanted.dish || null,
+        ...(wanted.restaurant && { restaurant: wanted.restaurant }),
+      },
+    }),
     ...(!ranked.length && { no_match: await noMatch() }),
   };
 }
