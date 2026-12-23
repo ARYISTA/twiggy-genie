@@ -170,6 +170,12 @@ The checks do not cover everything that a reply says. Reading the replies showed
   not list the allergen, and the instructions forbid this wording.
 - Intent 13 says that peanuts are tree nuts.
 
+These problems, and the missing allergy in intent 10, were fixed after this run:
+[Checking what the model says](GENIE.md#checking-what-the-model-says). The fixes are tested with recorded replies and a
+scripted model. **They have not been measured with a real model yet.** In a later run, code adds the user's allergies and
+the way to the profile settings where the model leaves them out. The text checks of intent 10 and of the profile cases
+then measure Genie as a whole, so a pass there does not show that the model got better.
+
 Each version was run once. Models vary, so a difference of one or two cases can be chance.
 
 ## What runs
