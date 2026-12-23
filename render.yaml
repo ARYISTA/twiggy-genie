@@ -1,0 +1,25 @@
+# Render Blueprint for one web service. The database is external, for example on Neon.
+# Values marked `sync: false` are asked for in the dashboard and never stored here.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    region: singapore
+    plan: free
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
+      # The public host name without https://, such as twiggy-genie.onrender.com. /mcp refuses any other.
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: LLM_PROVIDER
+        value: nvidia
+      # Render's edge sets this header itself, so visitors cannot choose their own address.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: SERVICE_TIME
+        value: "19:00"

@@ -1,0 +1,9 @@
+# Only what the image needs. Secrets, the local dataset copy and raw evaluation output must never get in.
+*
+!package.json
+!package-lock.json
+!apps
+!packages
+!scripts
+**/node_modules
+**/.env*

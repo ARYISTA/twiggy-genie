@@ -45,3 +45,9 @@ jobs:
       - run: npm run test:security
       - name: Migrate and seed twice
         run: npm run db:migrate && npm run db:seed && npm run db:migrate && npm run db:seed
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build .
