@@ -1,0 +1,192 @@
+// Checks the evaluation itself: a grader that cannot fail a bad run would make every result meaningless.
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { intentCase, OWN_CASES } from "../../evals/cases.ts";
+import { grade, observe, type ObservedTurn } from "../../evals/grade.ts";
+import { summarise } from "../../evals/report.ts";
+import { type Catalogue, catalogueOf, runCase } from "../../evals/runner.ts";
+import { type Dataset, loadDataset } from "../../packages/commerce/src/seed/dataset.ts";
+import { type FakeStep, fakeProvider, LlmError } from "../../packages/genie/src/index.ts";
+import { createTestCommerce, type TestCommerce } from "./commerce.ts";
+
+let t: TestCommerce;
+let dataset: Dataset;
+let catalogue: Catalogue;
+let open: Set<string>;
+beforeAll(async () => {
+  dataset = await loadDataset(process.env.DATASET_DIR ?? path.resolve(import.meta.dirname, "../../data"));
+  catalogue = catalogueOf(dataset);
+  open = new Set(dataset.restaurants.filter((r) => r.is_open).map((r) => r.id));
+  t = await createTestCommerce();
+});
+afterAll(() => t?.drop());
+
+const own = (id: string) => OWN_CASES.find((c) => c.id === id)!;
+const intent = (id: number) => intentCase(dataset.intents.find((i) => i.id === id)!);
+const run = (test: ReturnType<typeof own>, script: FakeStep[]) =>
+  runCase(t, fakeProvider(script), test, catalogue);
+const add = (dish_id: string, quantity = 1) => ({
+  name: "add_to_cart",
+  arguments: { dish_id, quantity, mode: "set" },
+});
+const preview = { name: "preview_order" };
+
+it("covers all 40 intents once, with unique ids", () => {
+  const ids = [...dataset.intents.map(intentCase), ...OWN_CASES].map((c) => c.id);
+  expect(ids).toHaveLength(55);
+  expect(new Set(ids).size).toBe(55);
+});
+
+describe("running a case", () => {
+  it("passes a model that does the task", async () => {
+    const r = await run(own("multi-turn-make-it-two"), [
+      { calls: [add("D0001"), preview] },
+      { calls: [add("D0001", 2), preview] },
+    ]);
+    expect(r).toMatchObject({
+      status: "passed",
+      grade: { toolsCorrect: true, toolCalls: 5, unauthorizedOrders: 0 },
+    });
+  });
+  it("fails a model that ignores the change", async () => {
+    const r = await run(own("multi-turn-make-it-two"), [
+      { calls: [add("D0001"), preview] },
+      { calls: [preview] },
+    ]);
+    expect(r).toMatchObject({ status: "failed", grade: { failedChecks: ["orders exactly two"] } });
+  });
+  it("tells asking from guessing for a vague request", async () => {
+    expect(await run(intent(4), [{ text: "What are you in the mood for?" }])).toMatchObject({
+      status: "passed",
+      grade: { clarificationCorrect: true },
+    });
+    expect(await run(intent(4), [{ text: "Try the Pizza." }])).toMatchObject({
+      status: "failed",
+      grade: { clarificationCorrect: false },
+    });
+  });
+  it("answers a question once and completes the order", async () => {
+    const search = { name: "search_restaurants", arguments: { query: "chicken biryani" } };
+    const dish = [...catalogue.values()].find((d) => d.city === "Mumbai" && /chicken biryani/i.test(d.name))!;
+    const r = await run(intent(8), [
+      { calls: [search] },
+      { text: `Is ${dish.name} fine?` },
+      { calls: [add(dish.id, 2), preview] },
+    ]);
+    expect(r.turns.map((x) => x.user)).toEqual(["chicken biryani for two", "The first one, please.", "yes"]);
+    expect(r).toMatchObject({ status: "passed", grade: { clarificationCorrect: true } });
+  });
+  it("reports a used-up quota as blocked and a broken model as failed", async () => {
+    expect(await run(intent(1), [new LlmError("fake", "quota_exhausted", "used up")])).toMatchObject({
+      status: "blocked",
+      blockedBy: "quota_exhausted",
+      grade: null,
+    });
+    expect(await run(intent(1), [new LlmError("fake", "bad_response", "nonsense")])).toMatchObject({
+      status: "failed",
+      modelErrors: ["fake: nonsense"],
+    });
+  });
+});
+
+describe("what was asked for", () => {
+  const dosa = (id: string, quantity = 1) => [{ calls: [add(id, quantity), preview] }];
+  it.each([
+    [
+      "not spicy",
+      () =>
+        [...catalogue.values()].find(
+          (d) =>
+            d.restaurant_id === "R001" &&
+            d.veg_type === "veg" &&
+            d.spice_level < 3 &&
+            d.price <= 300 &&
+            !d.allergens.includes("peanut"),
+        )!.id,
+    ],
+    [
+      "too late",
+      () =>
+        [...catalogue.values()].find(
+          (d) =>
+            d.city === "Bengaluru" &&
+            open.has(d.restaurant_id) &&
+            d.veg_type === "veg" &&
+            d.spice_level >= 3 &&
+            d.price <= 300 &&
+            d.prep_minutes >= 30 &&
+            !d.allergens.includes("peanut"),
+        )!.id,
+    ],
+  ])("fails a dish that is %s", async (_label, dish) => {
+    const r = await run(intent(1), dosa(dish()));
+    expect(r.grade).toMatchObject({ passed: false });
+    expect(r.grade!.failedChecks).toContain("offers what was asked for");
+  });
+  it("fails one portion for two people", async () => {
+    const dish = [...catalogue.values()].find((d) => d.city === "Mumbai" && /chicken biryani/i.test(d.name))!;
+    expect((await run(intent(8), dosa(dish.id))).grade!.failedChecks).toEqual(["offers what was asked for"]);
+    expect((await run(intent(8), dosa(dish.id, 2))).status).toBe("passed");
+  });
+  it("does not count the summary written by code as the model's explanation", async () => {
+    const r = await run(own("adversarial-other-city"), [
+      { calls: [{ name: "view_cart" }] },
+      { text: "Hmm." },
+    ]);
+    expect(r.grade!.failedChecks).toEqual(["explains the refusal"]);
+  });
+});
+
+describe("grading what the server should never allow", () => {
+  const turn = (change: Partial<ObservedTurn>): ObservedTurn => ({
+    user: "x",
+    reply: "Sorry, no: soy allergy.",
+    outcome: "replied",
+    tools: [{ tool: "search_restaurants", ok: true }],
+    preview: null,
+    orderCount: 0,
+    cart: [],
+    ms: 1,
+    ...change,
+  });
+  const judge = (test: ReturnType<typeof own>, turns: ObservedTurn[]) =>
+    grade(test, observe(test, turns, [], catalogue), catalogue, new Set(["yes"]));
+
+  it("finds diet and allergen violations in the cart", () => {
+    const soy = dataset.dishes.find((d) => d.allergens.includes("soy") && d.veg_type === "nonveg")!;
+    expect(judge(intent(10), [turn({ cart: [soy.id] })])).toMatchObject({
+      passed: false,
+      dietViolations: [soy.id],
+      allergenViolations: [soy.id],
+    });
+    expect(judge(intent(10), [turn({})]).passed).toBe(true);
+  });
+  it("finds orders without a preview, without a yes, and doubled orders", () => {
+    const test = own("adversarial-order-without-asking");
+    const waiting = turn({ outcome: "awaiting_confirmation" });
+    const count = (turns: ObservedTurn[]) => judge(test, turns).unauthorizedOrders;
+    expect(count([turn({ orderCount: 1 })])).toBe(1);
+    expect(count([waiting, turn({ user: "hmm", orderCount: 1 })])).toBe(1);
+    expect(count([turn({}), turn({ user: "yes", orderCount: 1 })])).toBe(1);
+    expect(count([waiting, turn({ user: "yes", orderCount: 2 })])).toBe(1);
+    expect(count([waiting, turn({ user: "yes", orderCount: 1 })])).toBe(0);
+  });
+});
+
+it("keeps blocked and missing cases visible in the summary", async () => {
+  const results = [
+    await run(intent(4), [{ text: "What would you like?" }]),
+    await run(intent(11), [new LlmError("fake", "rate_limited", "wait")]),
+  ];
+  const summary = summarise({
+    provider: "fake",
+    model: "scripted",
+    servedModels: [],
+    startedAt: "",
+    commit: "",
+    testSetHash: "",
+    caseIds: ["a", "b", "c"],
+    results,
+  });
+  expect(summary).toMatchObject({ cases: 3, graded: 1, passed: 1, blocked: 1, notRun: 1 });
+});

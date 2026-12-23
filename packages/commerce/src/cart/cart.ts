@@ -1,6 +1,13 @@
 import { and, count, eq, sql } from "drizzle-orm";
 import { type AddToCartInput, addToCartInputSchema, type Cart, MAX_QUANTITY } from "@twiggy/contracts";
-import { type Commerce, getUser, type Transaction, type User, withUserLock } from "../context.ts";
+import {
+  alsoAvoiding,
+  type Commerce,
+  getUser,
+  type Transaction,
+  type User,
+  withUserLock,
+} from "../context.ts";
 import { cartItems, carts, dishes, restaurants } from "../db/schema.ts";
 import { deliveryLocation } from "../delivery/location.ts";
 import { CommerceError, throwIfProblems } from "../errors.ts";
@@ -29,7 +36,8 @@ async function touch(tx: Transaction, cart: CartRow, restaurantId: string | null
  */
 export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInput): Promise<Cart> {
   const input = addToCartInputSchema.parse(rawInput);
-  return withUserLock(ctx, userId, async (tx, user) => {
+  return withUserLock(ctx, userId, async (tx, profile) => {
+    const user = alsoAvoiding(profile, input.exclude_allergens);
     const [found] = await tx
       .select({ dish: dishes, restaurant: restaurants })
       .from(dishes)

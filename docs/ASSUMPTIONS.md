@@ -72,3 +72,13 @@ The sources do not cover these. Each can be changed in one place.
 | C7  | Common words map to recorded allergens: "nuts" means peanut and tree nut, "milk" dairy, "prawn" shellfish                                                    |
 | C8  | A cart may go over budget and lists the problem. It cannot be previewed or ordered                                                                           |
 | C9  | `track_order` without an id shows the user's most recent order                                                                                               |
+
+## Choices made while building phase 4
+
+| Id  | Choice                                                                                                                                                   |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G1  | Consent is a message that says only yes, in English, Hinglish or Hindi, directly after a preview. Anything else needs a new preview                      |
+| G2  | "Under ₹300" in chat limits each search price and the order total until an order is placed. A new amount replaces it. It never raises the profile budget |
+| G3  | "Allergic to soy" or "no peanuts" in chat applies to the whole conversation. A diet mentioned only in chat is left to the model                          |
+| G4  | Genie cancels an order only when the user's message asks for it                                                                                          |
+| G5  | `gemini-2.5-flash` was replaced: Google's documentation says it has been routed to `gemini-3.5-flash-lite` since 2026-12-01, so that name is the default |

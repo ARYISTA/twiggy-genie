@@ -118,6 +118,10 @@ export const restaurantSchema = z.object({
 });
 export type Restaurant = z.infer<typeof restaurantSchema>;
 
+const extraAllergens = allergyList
+  .optional()
+  .describe("Extra allergens to avoid in this request. They add to the user's profile and never replace it.");
+
 export const searchInputSchema = z.strictObject({
   query: z
     .string()
@@ -153,11 +157,7 @@ export const searchInputSchema = z.strictObject({
     .describe("Longest delivery time in minutes."),
   min_spice: spice.optional().describe("Lowest spice level, 0 to 5. Use 4 for 'spicy'."),
   max_spice: spice.optional().describe("Highest spice level, 0 to 5."),
-  exclude_allergens: allergyList
-    .optional()
-    .describe(
-      "Extra allergens to avoid in this search. They add to the user's profile and never replace it.",
-    ),
+  exclude_allergens: extraAllergens,
   limit: z.number().int().min(1).max(20).default(10).describe("Most restaurants to return."),
 });
 export type SearchInput = z.input<typeof searchInputSchema>;
@@ -204,6 +204,7 @@ export const addToCartInputSchema = z.strictObject({
     .boolean()
     .default(false)
     .describe("A cart holds one restaurant. True empties it first. Use only after the user agrees."),
+  exclude_allergens: extraAllergens,
 });
 export type AddToCartInput = z.input<typeof addToCartInputSchema>;
 
@@ -240,6 +241,7 @@ export const previewInputSchema = z.strictObject({
     .describe(
       "The user's limit for this order, such as 300 for 'under ₹300'. It cannot raise the profile budget.",
     ),
+  exclude_allergens: extraAllergens,
 });
 export type PreviewInput = z.infer<typeof previewInputSchema>;
 

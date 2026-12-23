@@ -29,6 +29,8 @@ export const ERROR_CODES = [
   "CART_CHANGED",
   "PRICE_CHANGED",
   "ORDER_NOT_CANCELLABLE",
+  "CONVERSATION_BUSY",
+  "GENIE_UNAVAILABLE",
   "INTERNAL",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

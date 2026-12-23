@@ -27,6 +27,12 @@ export async function getUser(db: Executor, userId: string): Promise<User> {
   return user;
 }
 
+/** The user with extra allergies for one request. It can only add restrictions. */
+export const alsoAvoiding = (user: User, extra: readonly string[] = []): User => ({
+  ...user,
+  allergens: [...user.allergens, ...extra],
+});
+
 /**
  * Runs `work` while holding the user's row lock. Every change to a user's profile, cart, quotes or orders goes
  * through here, so two requests from the same user can never interleave.

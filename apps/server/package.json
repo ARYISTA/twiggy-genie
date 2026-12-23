@@ -8,6 +8,7 @@
     "@modelcontextprotocol/server": "^2.6.0",
     "@twiggy/commerce": "0.1.0",
     "@twiggy/contracts": "0.1.0",
+    "@twiggy/genie": "0.1.0",
     "hono": "^5.0.5",
     "zod": "^4.6.7"
   }

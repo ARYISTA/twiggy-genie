@@ -1,0 +1,71 @@
+# Genie
+
+Genie turns chat messages into calls to Twiggy's MCP tools. It runs on the server; model keys never reach a browser.
+
+## Who decides what
+
+| Decision                                                | Made by                                 |
+| ------------------------------------------------------- | --------------------------------------- |
+| Which dish to suggest, when to ask, how to word a reply | The model                               |
+| Diet, allergies, budget, opening hours, delivery area   | The commerce services                   |
+| Whether the user agreed to an order                     | Code, from the user's own message       |
+| The confirmation id                                     | Code; the model never sees it           |
+| Items and total in a preview                            | Code, from the server's preview         |
+| Limits said in chat ("under 300", "allergic to soy")    | Code; they can only make rules stricter |
+
+`place_order` is not offered to the model. After a preview, a message such as "yes" makes the server call it once through
+MCP, without asking a model. "Yes, but make it two" is not consent: it changes the cart and leads to a new preview.
+Above ₹2,000 a second yes is needed. If the answer to `place_order` is lost, Genie says so and does not try again.
+
+## Try it
+
+```bash
+API=http://127.0.0.1:3000/api
+TOKEN=$(curl -s $API/eval/token -d '{ "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru" }' | jq -r .token)
+AUTH="Authorization: Bearer $TOKEN"
+CHAT=$(curl -s -X POST -H "$AUTH" $API/genie/conversations | jq -r .conversation_id)
+
+curl -sN -H "$AUTH" $API/genie/conversations/$CHAT/messages -d '{ "text": "a spicy dosa under 350" }'
+curl -sN -H "$AUTH" $API/genie/conversations/$CHAT/messages -d '{ "text": "yes" }'
+```
+
+## Events
+
+Each `data:` line is one JSON object, defined in
+[`packages/contracts/src/schemas/genie.ts`](../packages/contracts/src/schemas/genie.ts).
+
+| Type                       | Meaning                                                              |
+| -------------------------- | -------------------------------------------------------------------- |
+| `text`                     | More of the reply                                                    |
+| `restart`                  | Drop the text since the last tool call; the model is answering again |
+| `tool_call`, `tool_result` | The visible trace                                                    |
+| `done`                     | The complete reply, the outcome, tokens and time                     |
+| `error`                    | The message could not be answered                                    |
+
+## Model providers
+
+|                        | NVIDIA                                  | Gemini                  |
+| ---------------------- | --------------------------------------- | ----------------------- |
+| Model                  | `nvidia/nemotron-3.5-lightning-30b-a3b` | `gemini-3.5-flash-lite` |
+| Interface              | OpenAI-compatible chat completions      | `streamGenerateContent` |
+| Adapter tested against | A local stub                            | A local stub            |
+| Called for real        | Not yet                                 | Not yet                 |
+
+**Default: NVIDIA.** This is a project decision, not a measured result. It will be reviewed after both providers have run
+the same test set.
+
+To check on the first real call:
+
+- NVIDIA's model card says that tool calling is supported, but its API reference does not list a `tools` field.
+- Google's documentation does not confirm the marker used to continue a conversation that another provider started.
+
+Limits: a request may take 45 seconds and is repeated once after a temporary error. Without `LLM_FALLBACK_PROVIDER`, Genie
+never uses another provider. Whether a key is free is decided by the provider's account, not by this code.
+
+Add a provider by writing one adapter for `LlmProvider` in `packages/genie/src/llm`. The agent does not change.
+
+## Limits of this version
+
+- Consent phrases are a fixed list. An unusual yes leads to a new preview, never to an order.
+- The model may still word something badly, such as claiming more than it did. The trace and the preview come from code.
+- Request limits are counted in memory, so they start again when the server restarts.

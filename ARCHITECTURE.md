@@ -1,6 +1,6 @@
 # Architecture
 
-The commerce engine, REST API and MCP server exist today. Parts marked _planned_ describe the agreed design.
+The commerce engine, REST API, MCP server and Genie agent exist today. Parts marked _planned_ describe the agreed design.
 
 ```text
 External assistants ──┐
@@ -11,24 +11,26 @@ Web app and API clients ───────────────► /api/* 
 
 ## Decisions
 
-| Decision                                                       | Reason                                                                                                 |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| One Node.js process with modules                               | Simple to run and deploy; no queue, cache or extra service                                             |
-| Rules only in `packages/commerce`                              | REST, MCP and Genie cannot apply different rules                                                       |
-| Genie calls `/mcp` over HTTP with the user's token _(planned)_ | It gets the same contract and limits as Claude or Cursor                                               |
-| PostgreSQL with Drizzle                                        | Row locks and constraints protect orders during concurrent requests                                    |
-| MCP TypeScript SDK v2, stateless                               | Serves the 2026-07-28 revision and 2025-era clients from one endpoint. Proven in `tests/compatibility` |
-| TypeScript run directly by Node.js 24                          | No server build step                                                                                   |
+| Decision                                          | Reason                                                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| One Node.js process with modules                  | Simple to run and deploy; no queue, cache or extra service                                              |
+| Rules only in `packages/commerce`                 | REST, MCP and Genie cannot apply different rules                                                        |
+| Genie uses the MCP endpoint with the user's token | It gets the same contract and limits as Claude or Cursor. Requests go to the handler inside the process |
+| Two model providers behind one interface          | Free quotas differ and models disappear; the agent does not know which one answers                      |
+| PostgreSQL with Drizzle                           | Row locks and constraints protect orders during concurrent requests                                     |
+| MCP TypeScript SDK v2, stateless                  | Serves the 2026-07-28 revision and 2025-era clients from one endpoint. Proven in `tests/compatibility`  |
+| TypeScript run directly by Node.js 24             | No server build step                                                                                    |
 
 ## Modules
 
-| Path                 | Role                                                                               | State              |
-| -------------------- | ---------------------------------------------------------------------------------- | ------------------ |
-| `packages/contracts` | Zod schemas and error codes shared by REST and MCP                                 | Done               |
-| `packages/commerce`  | All rules: accounts, search, policy, pricing, ETA, cart, quotes, orders, simulator | Done               |
-| `apps/server`        | Hono: `/api` and `/mcp` done; `/genie` later                                       | _Partly, phase 4_  |
-| `apps/web`           | React and Vite                                                                     | _Planned, phase 5_ |
-| `evals`              | Intent and adversarial runs                                                        | _Planned, phase 6_ |
+| Path                 | Role                                                                               | State                      |
+| -------------------- | ---------------------------------------------------------------------------------- | -------------------------- |
+| `packages/contracts` | Zod schemas and error codes shared by REST and MCP                                 | Done                       |
+| `packages/commerce`  | All rules: accounts, search, policy, pricing, ETA, cart, quotes, orders, simulator | Done                       |
+| `apps/server`        | Hono: `/api`, `/mcp` and `/api/genie`                                              | Done                       |
+| `packages/genie`     | Agent, model providers, consent and conversations                                  | Done; live results pending |
+| `apps/web`           | React and Vite                                                                     | _Planned, phase 5_         |
+| `evals`              | Test set, grader and runner                                                        | Ready; no live run yet     |
 
 ## MCP requests
 
@@ -71,4 +73,10 @@ _Also enforced by the database, whatever the service code does:_
 The database does not stop an order from pointing at a `high_value_first` quote. `placeOrder` does, and
 `tests/security` covers it.
 
-Conversation tables are left out until phase 4, when their shape is known.
+## Genie
+
+The model chooses tools and words. Code decides everything else. Details: [docs/GENIE.md](docs/GENIE.md).
+
+- The model is never offered `place_order` and never sees a confirmation id.
+- A preview can be confirmed only by the very next message, and only if the whole message says yes.
+- Providers return requests for tools but never run them, so a retry or a switch cannot repeat an action.

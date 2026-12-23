@@ -1,6 +1,5 @@
 import path from "node:path";
 import { sql } from "drizzle-orm";
-import { expect } from "vitest";
 import type { ErrorCode, ProfileInput } from "@twiggy/contracts";
 import {
   authenticate,
@@ -56,6 +55,6 @@ export async function expectError(work: Promise<unknown>, code: ErrorCode): Prom
     (e: unknown) => e as Error,
   );
   if (!(error instanceof CommerceError)) throw error;
-  expect(error.code).toBe(code);
+  if (error.code !== code) throw new Error(`Expected ${code}, got ${error.code}: ${error.message}`);
   return error;
 }

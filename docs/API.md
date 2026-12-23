@@ -19,13 +19,21 @@ Every route except `/health`, sign-up, login and `/api/eval/token` needs `Author
 | `GET /api/restaurants`          | `query`, `city`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `exclude_allergens` (comma-separated), `limit` | 200, matches and blocked dishes                                             |
 | `GET /api/restaurants/:id/menu` |                                                                                                                                                                | 200, dishes with `can_order` and reasons                                    |
 | `GET /api/cart`                 |                                                                                                                                                                | 200, cart with problems                                                     |
-| `POST /api/cart/items`          | `dish_id`, `quantity`, `mode` (`add` or `set`), `replace_cart`                                                                                                 | 200, cart                                                                   |
+| `POST /api/cart/items`          | `dish_id`, `quantity`, `mode` (`add` or `set`), `replace_cart`, `exclude_allergens`                                                                            | 200, cart                                                                   |
 | `DELETE /api/cart`              |                                                                                                                                                                | 200, empty cart                                                             |
-| `POST /api/orders/preview`      | Optional `address_id`, `max_total`                                                                                                                             | 200, `confirmation_id` and summary                                          |
+| `POST /api/orders/preview`      | Optional `address_id`, `max_total`, `exclude_allergens`                                                                                                        | 200, `confirmation_id` and summary                                          |
 | `POST /api/orders`              | `confirmation_id`                                                                                                                                              | 201 `ORDER_PLACED`, or 200 `ADDITIONAL_CONFIRMATION_REQUIRED` with no order |
 | `GET /api/orders`               |                                                                                                                                                                | 200, the 20 latest orders                                                   |
 | `GET /api/orders/:id`           |                                                                                                                                                                | 200, order with status history                                              |
 | `POST /api/orders/:id/cancel`   |                                                                                                                                                                | 200, cancelled order                                                        |
+
+## Genie
+
+| Method and path                              | Input  | Success                                                       |
+| -------------------------------------------- | ------ | ------------------------------------------------------------- |
+| `POST /api/genie/conversations`              |        | 201, `conversation_id`                                        |
+| `GET /api/genie/conversations/:id`           |        | 200, turns with their tool calls, and `awaiting_confirmation` |
+| `POST /api/genie/conversations/:id/messages` | `text` | 200, server-sent events; see [GENIE.md](GENIE.md#events)      |
 
 ## Errors
 
@@ -40,9 +48,10 @@ Every route except `/health`, sign-up, login and `/api/eval/token` needs `Author
 | 400    | `VALIDATION_FAILED`                                                                                                                                                                                                         |
 | 401    | `UNAUTHENTICATED`                                                                                                                                                                                                           |
 | 404    | `NOT_FOUND`, also used for things that belong to someone else                                                                                                                                                               |
-| 409    | `EMAIL_TAKEN`, `CART_HAS_OTHER_RESTAURANT`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_USED`, `CONFIRMATION_REPLACED`, `CART_CHANGED`, `PRICE_CHANGED`, `ORDER_NOT_CANCELLABLE`                                                  |
+| 409    | `EMAIL_TAKEN`, `CART_HAS_OTHER_RESTAURANT`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_USED`, `CONFIRMATION_REPLACED`, `CART_CHANGED`, `PRICE_CHANGED`, `ORDER_NOT_CANCELLABLE`, `CONVERSATION_BUSY`                             |
 | 422    | `CART_EMPTY`, `RESTAURANT_CLOSED`, `OUT_OF_DELIVERY_AREA`, `DIET_BLOCKED`, `ALLERGEN_BLOCKED`, `ALLERGEN_UNVERIFIABLE`, `OVER_BUDGET`, `QUANTITY_LIMIT`, `ADDRESS_REQUIRED`, `ADDRESS_OUTSIDE_CITY`, `CONFIRMATION_INVALID` |
 | 429    | `RATE_LIMITED`                                                                                                                                                                                                              |
+| 503    | `GENIE_UNAVAILABLE`: no model is configured                                                                                                                                                                                 |
 
 ## A complete order
 

@@ -1,0 +1,91 @@
+import type { Cart, Dish, MenuResult, Order, SearchResult } from "@twiggy/contracts";
+
+const dish = (d: Dish) => ({
+  id: d.id,
+  name: d.name,
+  price: d.price,
+  type: d.veg_type,
+  jain: d.jain_friendly,
+  spice: d.spice_level,
+  allergens: d.allergens,
+  rating: d.rating,
+  eta_minutes: d.eta?.minutes ?? null,
+});
+
+/**
+ * The part of a tool result that the model needs. Fewer tokens fit a free quota, and the user's street address and
+ * coordinates stay out of requests to the model's provider.
+ */
+export function compact(tool: string, result: Record<string, unknown>): unknown {
+  switch (tool) {
+    case "search_restaurants": {
+      const r = result as unknown as SearchResult;
+      return {
+        total: r.total,
+        restaurants: r.restaurants.map((x) => ({
+          id: x.id,
+          name: x.name,
+          cuisine: x.cuisine,
+          rating: x.rating,
+          ...(!x.delivers_to_you && { delivers_to_you: false }),
+          dishes: x.dishes.map(dish),
+        })),
+        blocked: r.blocked,
+      };
+    }
+    case "get_menu": {
+      const r = result as unknown as MenuResult;
+      const { id, name, cuisine, accepts_orders, delivers_to_you } = r.restaurant;
+      return {
+        restaurant: { id, name, cuisine, accepts_orders, delivers_to_you },
+        dishes: r.dishes.filter((d) => d.can_order).map(dish),
+        cannot_order: r.dishes
+          .filter((d) => !d.can_order)
+          .map((d) => ({ name: d.name, why: d.problems.map((p) => p.message) })),
+      };
+    }
+    case "add_to_cart":
+    case "view_cart": {
+      const r = result as unknown as Cart;
+      return {
+        restaurant: r.restaurant,
+        items: r.items.map(({ dish_id, name, quantity, unit_price }) => ({
+          dish_id,
+          name,
+          quantity,
+          unit_price,
+        })),
+        total: r.total,
+        budget: r.budget,
+        eta_minutes: r.eta?.minutes ?? null,
+        problems: r.problems.map((p) => p.message),
+      };
+    }
+    case "track_order":
+    case "cancel_order": {
+      const r = result as unknown as Order;
+      return {
+        order_id: r.order_id,
+        status: r.status,
+        restaurant: r.restaurant.name,
+        items: r.items.map(({ name, quantity }) => ({ name, quantity })),
+        total: r.total,
+        estimated_delivery_at: r.estimated_delivery_at,
+        can_cancel: r.can_cancel,
+      };
+    }
+    default:
+      return result;
+  }
+}
+
+/** Removes confirmation ids, which neither the model nor the tool trace needs. */
+export function withoutConfirmationIds(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutConfirmationIds);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== "confirmation_id")
+      .map(([key, v]) => [key, withoutConfirmationIds(v)]),
+  );
+}

@@ -10,18 +10,18 @@ Three pieces share one set of server-side safety rules:
 
 ## Status
 
-| Phase                                         | State                       |
-| --------------------------------------------- | --------------------------- |
-| 0. Contract and assumptions                   | Done                        |
-| 1. Repository, database, migrations, seed, CI | Done                        |
-| 2. Commerce API                               | Done                        |
-| 3. MCP server and `/api/eval/token`           | Done                        |
-| 4. Genie agent                                | Not started                 |
-| 5. Web app and voice                          | Not started                 |
-| 6. Evaluations                                | Not started; no results yet |
-| 7. Release                                    | Not started                 |
+| Phase                                         | State                                                                            |
+| --------------------------------------------- | -------------------------------------------------------------------------------- |
+| 0. Contract and assumptions                   | Done                                                                             |
+| 1. Repository, database, migrations, seed, CI | Done                                                                             |
+| 2. Commerce API                               | Done                                                                             |
+| 3. MCP server and `/api/eval/token`           | Done                                                                             |
+| 4. Genie agent                                | Implementation complete; validation with the real NVIDIA and Gemini APIs pending |
+| 5. Web app and voice                          | Not started                                                                      |
+| 6. Evaluations                                | Not started; no results yet                                                      |
+| 7. Release                                    | Not started                                                                      |
 
-The REST API and the MCP server run today. There is no agent or web page yet, and nothing is deployed.
+The REST API and the MCP server run today. Genie answers over the API once you add a model key. There is no web page yet, and nothing is deployed.
 
 ## Setup
 
@@ -72,18 +72,25 @@ npx @modelcontextprotocol/inspector --cli http://127.0.0.1:3000/mcp --transport 
 
 Other clients, the eight tools and what has been tested are in [docs/MCP.md](docs/MCP.md).
 
+## Turn on Genie
+
+1. Get a free key from [NVIDIA](https://build.nvidia.com) or [Google AI Studio](https://aistudio.google.com/apikey).
+2. In `.env`, set `LLM_PROVIDER=nvidia` and `NVIDIA_API_KEY`, or `LLM_PROVIDER=gemini` and `GEMINI_API_KEY`.
+3. Restart, then talk to Genie as shown in [docs/GENIE.md](docs/GENIE.md).
+
 ## Commands
 
-| Command                    | Purpose                                                       |
-| -------------------------- | ------------------------------------------------------------- |
-| `npm run test:unit`        | Pure logic, no database                                       |
-| `npm run test:integration` | Real PostgreSQL; each file creates and drops its own database |
-| `npm run test:security`    | Attempts to bypass confirmation, ownership and food rules     |
-| `npm run test:compat`      | MCP SDK v2 with current, 2025-era and SDK v1 clients          |
-| `npm run dev`              | Run the server and restart it on changes                      |
-| `npm run db:generate`      | Create a migration after editing `schema.ts`                  |
-| `npm run db:check`         | Fail if the schema and migrations differ                      |
-| `npm run hygiene`          | Fail on secrets, dataset files or restricted material         |
+| Command                    | Purpose                                                                |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `npm run test:unit`        | Pure logic, no database                                                |
+| `npm run test:integration` | Real PostgreSQL; each file creates and drops its own database          |
+| `npm run test:security`    | Attempts to bypass confirmation, ownership and food rules              |
+| `npm run test:compat`      | MCP SDK v2 with current, 2025-era and SDK v1 clients                   |
+| `npm run eval`             | 55 conversations with a real model; see [the plan](docs/EVALUATION.md) |
+| `npm run dev`              | Run the server and restart it on changes                               |
+| `npm run db:generate`      | Create a migration after editing `schema.ts`                           |
+| `npm run db:check`         | Fail if the schema and migrations differ                               |
+| `npm run hygiene`          | Fail on secrets, dataset files or restricted material                  |
 
 `npm run lint`, `typecheck` and `format:check` also run in CI.
 
@@ -96,6 +103,7 @@ The competition dataset has no licence or redistribution terms, so this reposito
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [MCP server](docs/MCP.md)
+- [Genie agent](docs/GENIE.md)
 - [REST API](docs/API.md)
 - [Competition contract](docs/CONTRACT.md)
 - [Assumptions](docs/ASSUMPTIONS.md)

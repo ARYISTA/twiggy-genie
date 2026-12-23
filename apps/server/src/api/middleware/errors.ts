@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { ErrorCode } from "@twiggy/contracts";
 import { toCommerceError } from "../../errors.ts";
 
-const STATUS: Record<ErrorCode, 400 | 401 | 404 | 409 | 422 | 429 | 500> = {
+const STATUS: Record<ErrorCode, 400 | 401 | 404 | 409 | 422 | 429 | 500 | 503> = {
   VALIDATION_FAILED: 400,
   UNAUTHENTICATED: 401,
   NOT_FOUND: 404,
@@ -29,6 +29,8 @@ const STATUS: Record<ErrorCode, 400 | 401 | 404 | 409 | 422 | 429 | 500> = {
   CART_CHANGED: 409,
   PRICE_CHANGED: 409,
   ORDER_NOT_CANCELLABLE: 409,
+  CONVERSATION_BUSY: 409,
+  GENIE_UNAVAILABLE: 503,
 };
 
 export function handleError(error: unknown, c: Context) {

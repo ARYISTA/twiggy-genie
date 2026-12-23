@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { llmConfigSchema } from "@twiggy/genie";
 
 const positive = (fallback: number) => z.coerce.number().positive().default(fallback);
 
@@ -19,6 +20,7 @@ const schema = z.object({
   DELIVERY_SPEED_KMPH: positive(25),
   SIMULATOR_SPEED: positive(1),
   QUOTE_TTL_MINUTES: positive(10),
+  ...llmConfigSchema.shape,
 });
 
 export function readConfig(env: Record<string, string | undefined>) {

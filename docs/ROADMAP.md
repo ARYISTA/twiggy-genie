@@ -13,4 +13,18 @@ A phase starts only when the one before it meets its criteria.
 | 6     | 40 intents and adversarial cases                             | All run end to end; no safety violations; every failure is reported                                                                                                 |
 | 7     | Deployment, security review, final documents                 | Public URL passes smoke tests; setup works from the README                                                                                                          |
 
-Phases 0 to 3 are complete. The LLM provider must be chosen before phase 4.
+Phases 0 to 3 are complete.
+
+## Phase 4 status
+
+| Item                       | State                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| Implementation             | Complete                                                                              |
+| Automated tests            | 394 passing (168 unit, 154 integration, 67 security, 5 compatibility)                 |
+| Scripted fake provider     | Tested                                                                                |
+| Full ordering flow         | Tested on the running server with a local stand-in for NVIDIA's API, not with a model |
+| NVIDIA real API validation | **Pending**                                                                           |
+| Gemini real API validation | **Pending**                                                                           |
+| Model comparison           | **No results available**                                                              |
+
+Phase 4 is accepted only after runs with a real model.

@@ -304,3 +304,48 @@ export const orderEvents = pgTable(
   },
   (t) => [primaryKey({ columns: [t.orderId, t.status] })],
 );
+
+// Genie conversations
+
+/** What code, not the model, must remember between two messages. */
+export type ConversationState = {
+  /** The preview shown in the last reply. Only the very next message can confirm it. */
+  pending: { confirmationId: string; total: number } | null;
+  /** Limits the user gave in chat. They only make the profile's limits stricter. */
+  spendingLimit: number | null;
+  avoid: string[];
+};
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    state: jsonb("state").$type<ConversationState>().notNull(),
+    /** Set while a message is being answered, so two messages cannot use the same preview. */
+    busyUntil: at("busy_until"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("conversations_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** One user message and everything that answered it. */
+export const conversationTurns = pgTable(
+  "conversation_turns",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    userText: text("user_text").notNull(),
+    reply: text("reply").notNull(),
+    /** Messages in the agent's provider-independent format. */
+    messages: jsonb("messages").$type<unknown[]>().notNull(),
+    /** Tool calls as shown to the user. */
+    trace: jsonb("trace").$type<unknown[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.conversationId, t.position] })],
+);

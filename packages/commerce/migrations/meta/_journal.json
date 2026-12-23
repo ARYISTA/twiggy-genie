@@ -15,6 +15,13 @@
       "when": 1798023031857,
       "tag": "0001_order_simulation",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798026750501,
+      "tag": "0002_genie_conversations",
+      "breakpoints": true
     }
   ]
 }

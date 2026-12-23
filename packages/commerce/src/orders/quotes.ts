@@ -8,7 +8,7 @@ import {
   previewInputSchema,
 } from "@twiggy/contracts";
 import { evaluateCart, type EvaluatedCart, toCartItems } from "../cart/evaluate.ts";
-import { type Commerce, type Transaction, type User, withUserLock } from "../context.ts";
+import { alsoAvoiding, type Commerce, type Transaction, type User, withUserLock } from "../context.ts";
 import { type AddressSnapshot, addresses, type ItemSnapshot, quotes } from "../db/schema.ts";
 import { deliveryLocation, type DeliveryLocation, type SavedAddress } from "../delivery/location.ts";
 import { CommerceError, throwIfProblems } from "../errors.ts";
@@ -100,7 +100,8 @@ async function insertQuote(
 /** Checks the cart and returns what the user must confirm. It replaces any earlier unused preview. */
 export function previewOrder(ctx: Commerce, userId: string, rawInput: PreviewInput): Promise<Preview> {
   const input = previewInputSchema.parse(rawInput);
-  return withUserLock(ctx, userId, async (tx, user) => {
+  return withUserLock(ctx, userId, async (tx, profile) => {
+    const user = alsoAvoiding(profile, input.exclude_allergens);
     const location = input.address_id
       ? await savedLocation(tx, userId, input.address_id)
       : await deliveryLocation(tx, user);
