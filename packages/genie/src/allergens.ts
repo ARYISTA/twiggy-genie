@@ -80,6 +80,29 @@ const PEANUT_IS_TREE_NUT = [
   String.raw`\b(${TREE_NUT})(?: like| such as| including|,? e\.g\.,?|\s*\((?:like |such as |including |e\.g\.,? )?)\s*peanuts?\)?`,
 ].map((p) => new RegExp(p, "giu"));
 
+const PLACES = String.raw`(?:restaurants?|places|kitchens|outlets)`;
+const AVOIDS = [
+  // "Restaurants that avoid gluten": the data knows dishes, and nearly every restaurant also sells the allergen.
+  {
+    pattern: new RegExp(
+      String.raw`\b(${PLACES}\b[^.:!?\n]*?)( that| which| who)? (?:avoid|exclude|skip|omit|(?:do not|don['’]t) (?:use|serve|have|sell)|are free of|have no|list no|are without)s? (?:any )?(${FOODS})`,
+      "giu",
+    ),
+    to: "$1$2 have dishes without listed $3",
+  },
+  {
+    pattern: new RegExp(
+      String.raw`\b(that|which|dishes|options|items) (?:avoid|exclude|skip|omit)s? (?:any )?(${FOODS})`,
+      "giu",
+    ),
+    to: "$1 list no $2",
+  },
+];
+/** "Since you have an egg allergy, all dishes contain peanuts": the allergy is no reason for what a dish contains. */
+const FALSE_REASON =
+  /^(\W*)(?:since|because|as|given that|due to)\b([^,.!?\n]*\ballerg[^,.!?\n]*),\s*(?=(?:[^.!?\n]*?)\b(?:contains?|lists?|ha(?:ve|s))\b)(\p{L})/iu;
+const DIET_PLACES = new RegExp(String.raw`\b(?:pure[ ‑-])?(jain|vegetarian|veg) (${PLACES})\b`, "giu");
+
 export type Checked = {
   text: string;
   /** A promise was rewritten or removed, so the reply needs the note about menu data. */
@@ -119,7 +142,17 @@ export function checkAllergens(
   let changed = false;
   let confusedNuts = false;
 
-  const check = (sentence: string): string => {
+  const check = (written: string): string => {
+    let sentence = written;
+    for (const { pattern, to } of AVOIDS) sentence = sentence.replace(pattern, to);
+    if (sentence !== written) changed = true;
+    // Such a restaurant is not Jain itself: it only sells some Jain dishes.
+    sentence = sentence
+      .replace(DIET_PLACES, (_, diet: string, places: string) => {
+        const kind = diet.toLowerCase() === "jain" ? "Jain" : diet.toLowerCase();
+        return `${places} with ${kind} dishes`;
+      })
+      .replace(FALSE_REASON, (_, lead: string, _why: string, first: string) => lead + first.toUpperCase());
     const here = dishesIn(sentence, seen);
     // A list item with an unknown dish says nothing about the other dishes.
     const scope = here.length || LIST_ITEM.test(sentence) ? here : all.length ? all : recent;

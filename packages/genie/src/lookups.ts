@@ -61,6 +61,8 @@ export class Lookups {
   };
   /** The closest dishes to what the user asked for, when that is not available. */
   #alternatives: DishFacts[] = [];
+  /** Why dishes cannot be ordered, in the server's words, such as "Lemon Rice (Regular) contains peanut." */
+  readonly #refused = new Set<string>();
   /** Allergens of every dish that a lookup showed, also of dishes this user cannot order. */
   readonly listed = new Map<string, ListedAllergens>();
   readonly #text: string;
@@ -74,6 +76,20 @@ export class Lookups {
   /** The user's wish was looked up and nothing that can be ordered was found. */
   get unmet() {
     return this.#wanted.some((w) => !w.found) || (this.reasons.length > 0 && !this.dishes.size);
+  }
+
+  /** What the server said about a dish that the user asked for by this name, or null. */
+  whyNot(name: string): string | null {
+    const own = [...this.#refused].find(
+      (r) => plainName(r.split(/ (?:contains|does not|is not) /)[0]!) === name,
+    );
+    if (own) return own.replace("the user's", "your");
+    const found = this.reasons.find((r) => r.message.toLowerCase().includes(name));
+    return found ? found.message.replaceAll("the user's", "your") : null;
+  }
+  /** Whether the server lets this user order a dish of this name. */
+  allows(name: string): boolean {
+    return [...this.dishes.values()].some((d) => plainName(d.name) === name);
   }
 
   /** No more lookups for this message. The model must act on what it has, or answer. */
@@ -130,6 +146,7 @@ export class Lookups {
     for (const d of dishes) this.listed.set(d.id, { name: plainName(d.name), allergens: d.allergens });
   }
   learn(result: SearchResult) {
+    for (const reason of result.blocked.reasons) this.#refused.add(reason);
     for (const r of result.restaurants) {
       this.#list(r.dishes);
       if (r.delivers_to_you) for (const d of r.dishes) this.#add(d, r);
@@ -145,7 +162,10 @@ export class Lookups {
     if (!result.restaurant.delivers_to_you) {
       return this.#addFar(result.restaurant, result.dishes, result.deliver_to.city);
     }
-    for (const d of result.dishes) if (d.can_order) this.#add(d, result.restaurant);
+    for (const d of result.dishes) {
+      if (d.can_order) this.#add(d, result.restaurant);
+      else for (const p of d.problems) this.#refused.add(p.message);
+    }
   }
   #addFar(r: Restaurant, dishes: readonly Dish[], home: string) {
     this.#far.city = r.city;

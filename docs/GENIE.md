@@ -49,6 +49,8 @@ A model that gets empty results tends to keep guessing. Code limits that for eac
 - "Something nice" gets a question without a model call.
 - A restaurant that the user names is looked up by code. If it does not exist, is closed or is in another city, code says
   so. Nothing from another restaurant can be added in that message.
+- When the user names a dish, only that dish can be added. Code finds the name in the user's own words, with the menu's real
+  names, so it does not matter what the model searched for. "Masala Dosa" is not "Mysore Masala Dosa".
 - A dish is refused when the user asked for another one, for Jain or spicy food, or for a faster delivery. Its own name or
   cuisine must match the request. The name of its restaurant does not count: "Biryani Express 93" sells kathi rolls.
 - When a dish is not available, search lists up to three alternatives that share the most words with it and can be ordered
@@ -69,15 +71,18 @@ user is asked. A swapped cart is always shown as a preview. From another restaur
 The rules above protect orders, but a model can still say something false. So its text is held back, checked, and sent as
 one `text` event. A false sentence is taken out and code adds what is true.
 
-| The model says                         | What code does                                                                                           |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| The cart is empty                      | Reads the cart. If it has dishes, the reply lists them                                                   |
-| Something was added or removed         | Needs a successful tool result in this message. Otherwise the reply shows the real cart                  |
-| An order was placed or cancelled       | Compares it with the latest order                                                                        |
-| It changed the profile, or offers to   | Replaces the reply: only the profile settings (`PATCH /api/profile`) can do that, and the allergies stay |
-| A dish is "gluten-free" or "safe"      | Rewrites it to what the menu lists, "lists no gluten", or "gluten not checked" if the dish is unknown    |
-| A dish lacks an allergen that it lists | Removes the sentence and names the listed allergens                                                      |
-| Peanuts are tree nuts                  | Removes that part. The two are separate allergens in the data, in the profile and in the filters         |
+| The model says                                               | What code does                                                                                           |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| The cart is empty                                            | Reads the cart. If it has dishes, the reply lists them                                                   |
+| Something was added or removed                               | Needs a successful tool result in this message. Otherwise the reply shows the real cart                  |
+| An order was placed or cancelled                             | Compares it with the latest order                                                                        |
+| It changed the profile, or offers to                         | Replaces the reply: only the profile settings (`PATCH /api/profile`) can do that, and the allergies stay |
+| A dish is "gluten-free" or "safe"                            | Rewrites it to what the menu lists, "lists no gluten", or "gluten not checked" if the dish is unknown    |
+| A dish lacks an allergen that it lists                       | Removes the sentence and names the listed allergens                                                      |
+| Peanuts are tree nuts                                        | Removes that part. The two are separate allergens in the data, in the profile and in the filters         |
+| The profile blocks a dish that it allows                     | Removes the sentence and says that the dish is not blocked                                               |
+| A restaurant "avoids" an allergen, or is a "Jain restaurant" | Rewrites it: the restaurant only has some such dishes                                                    |
+| An order above the budget is possible                        | Removes the offer and says that the budget applies                                                       |
 
 Code also adds:
 
@@ -85,7 +90,8 @@ Code also adds:
   reported;
 - that no dish can be verified, when the user's allergy is one that restaurants do not report, such as sesame;
 - the user's allergies, when nothing suitable was found and the reply does not name them;
-- where to change the profile, when the user asks for that.
+- where to change the profile, when the user asks for that, also above a preview or an answer by code;
+- why a dish that the user named is not in the preview or the reply.
 
 "Clear my cart" is done by code through the commerce service, without a model and without a new MCP tool. The trace shows
 it as `clear_cart`. If it fails, Genie says so and shows what the cart still holds.

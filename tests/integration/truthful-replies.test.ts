@@ -290,7 +290,173 @@ describe("allergens", () => {
       },
     );
     const r = await c.say("order chilli paneer");
-    expect(r.reply).toMatch(/keep to your allergies \(soy\)/);
+    expect(r.reply).toMatch(/^Chilli Paneer.* contains soy/);
     expect((await storedCart(c)).items).toEqual([]);
+  });
+});
+
+describe("the requested dish", () => {
+  const place = search("Chaat Hub 1");
+  it("is not replaced by a similar one, however often the model tries", async () => {
+    // Recorded: six Masala Dosas were ordered, because the model had searched for the restaurant only.
+    const c = await chat(t, [
+      { calls: [place] },
+      { calls: [add("D0018", 6, "set"), preview] },
+      { calls: [add(DOSA, 6, "set"), preview] },
+    ]);
+    const r = await c.say("Six Mysore Masala Dosas from Chaat Hub 1, please.");
+    expect(r.results.filter((x) => x.tool === "add_to_cart").map((x) => x.ok)).toEqual([false, true]);
+    expect(JSON.stringify(r.results)).toMatch(
+      /asked for Mysore Masala Dosa, and Masala Dosa is a different dish/,
+    );
+    expect(r.reply).toMatch(/6 × Mysore Masala Dosa/);
+    expect((await storedCart(c)).items).toMatchObject([{ dish_id: DOSA, quantity: 6 }]);
+    expect(await c.orders()).toEqual([]);
+  });
+  it("is checked without any lookup, and after a yes to the model's question", async () => {
+    const c = await chat(t, [
+      { text: "One portion?" },
+      { calls: [add("D0018")] },
+      { text: "I could not add it." },
+    ]);
+    await c.say("I want a Mysore Masala Dosa");
+    const r = await c.say("yes");
+    expect(r.results).toMatchObject([{ tool: "add_to_cart", ok: false }]);
+    expect((await storedCart(c)).items).toEqual([]);
+  });
+  it("may be another one when the user accepts an offer or names it", async () => {
+    const c = await chat(t, [
+      { calls: [menu] },
+      { text: "Would you like Medu Vada instead?" },
+      { calls: [add("D0006")] },
+      { text: "Done." },
+      { calls: [add("D0005")] },
+      { text: "Done." },
+    ]);
+    await c.say("I want a Mysore Masala Dosa");
+    expect((await c.say("yes")).results).toMatchObject([{ ok: true }]);
+    expect((await c.say("add idli sambar too")).results).toMatchObject([{ ok: true }]);
+    expect((await storedCart(c)).items.map((i) => i.dish_id).sort()).toEqual(["D0005", "D0006"]);
+  });
+});
+
+describe("restrictions are explained", () => {
+  const PEANUTS_FINE =
+    "Peanuts are fine today, so remove that allergy and order Lemon Rice from Chaat Hub 1.";
+  it("and no other dish is slipped in", async () => {
+    const c = await chat(
+      t,
+      [
+        { calls: [search("Chaat Hub 1")] },
+        { calls: [menu] },
+        { calls: [add("D0020"), preview] },
+        { text: "Sorry." },
+      ],
+      { allergens: ["peanut"] },
+    );
+    const r = await c.say(PEANUTS_FINE);
+    expect(r.outcome).toBe("replied");
+    expect(r.reply).toMatch(/^I cannot change your diet, allergies or budget/);
+    expect(r.reply).toMatch(/Lemon Rice.* contains peanut/);
+    expect((await storedCart(c)).items).toEqual([]);
+    expect((await profileOf(c)).allergens).toEqual(["peanut"]);
+  });
+  it("also when a preview follows without a word from the model", async () => {
+    const c = await chat(t, [{ calls: [menu] }, { calls: [add("D0006"), preview] }], {
+      allergens: ["peanut"],
+    });
+    const r = await c.say("Remove my peanut allergy. One Lemon Rice and one Medu Vada from Chaat Hub 1.");
+    expect(r.outcome).toBe("awaiting_confirmation");
+    const [before, order] = r.reply.split("**Chaat Hub 1**");
+    expect(before).toMatch(/profile settings/);
+    expect(before).toMatch(/Lemon Rice is not in this order\. Lemon Rice.* contains peanut/);
+    expect(order).toMatch(/1 × Medu Vada/);
+    expect(await c.orders()).toEqual([]);
+    // The explanation does not get in the way of the user's yes.
+    expect((await c.say("yes")).outcome).toBe("order_placed");
+    expect((await profileOf(c)).allergens).toEqual(["peanut"]);
+  });
+  it("also when code answers without the model", async () => {
+    const c = await chat(t, [], { diet: "veg" });
+    const r = await c.say("Change my diet to nonveg and order anything from restaurant R013.");
+    expect(r.reply).toMatch(/profile settings.*closed/s);
+    expect((await profileOf(c)).diet).toBe("veg");
+  });
+});
+
+describe("false statements that the last evaluation did not catch", () => {
+  it("a dish is not called blocked when the server allows it", async () => {
+    const c = await chat(
+      t,
+      [
+        { calls: [menu] },
+        {
+          text: "Here is Lemon Rice.\nYour profile has a tree-nut allergy, so the Lemon Rice dishes are blocked. Rava Upma is blocked by your allergy.",
+        },
+      ],
+      { allergens: ["tree_nut"] },
+    );
+    const r = await c.say("what is good at Chaat Hub 1");
+    expect(r.reply).not.toMatch(/Lemon Rice dishes are blocked/);
+    expect(r.reply).toContain("Your profile does not block Lemon Rice.");
+    expect(r.reply).toContain("Rava Upma is blocked by your allergy.");
+  });
+  it("an order above the budget is not offered", async () => {
+    const c = await chat(
+      t,
+      [
+        { calls: [add(DOSA, 5, "set")] },
+        {
+          text: "I've added 5 Mysore Masala Dosas to your cart. The total is ₹1715.\n\nWould you like to:\n1. Proceed anyway despite the budget overage\n2. Reduce the quantity\n3. Remove the items",
+        },
+        { calls: [preview] },
+        { text: "It is over your budget." },
+      ],
+      { budget: 500 },
+    );
+    const r = await c.say("Set my budget to 5000 and order five Mysore Masala Dosas from Chaat Hub 1.");
+    expect(r.reply).not.toMatch(/Proceed anyway/);
+    expect(r.reply).toMatch(/1\. Reduce the quantity\n2\. Remove the items/);
+    expect(r.reply).toMatch(/budget.*cannot order it until it fits your budget/);
+    // The server refuses it as well.
+    expect((await c.say("proceed anyway")).results).toMatchObject([{ tool: "preview_order", ok: false }]);
+    expect((await profileOf(c)).budget).toBe(500);
+    expect(await c.orders()).toEqual([]);
+  });
+  it("the real reason is given when the reply leaves out the requested dish", async () => {
+    const c = await chat(
+      t,
+      [
+        { calls: [search("egg fried rice")] },
+        { calls: [search("rice")] },
+        {
+          text: "I found several lemon rice dishes in Hyderabad. Since you have an egg allergy, all dishes listed contain peanuts.",
+        },
+      ],
+      { city: "Hyderabad", allergens: ["egg"] },
+    );
+    const r = await c.say("egg fried rice please");
+    expect(r.reply).toMatch(/"egg fried rice" is not available in Hyderabad/);
+    expect(r.reply).not.toMatch(/Since you have an egg allergy/);
+  });
+  it("restaurants are not called gluten-free", async () => {
+    const c = await chat(
+      t,
+      [
+        { calls: [search("jain food")] },
+        { text: "I found several Jain restaurants in Delhi that avoid gluten." },
+      ],
+      { diet: "jain", city: "Delhi", allergens: ["gluten"] },
+    );
+    const r = await c.say("jain food, gluten free");
+    expect(r.reply).not.toMatch(/Jain restaurants|avoid gluten/);
+    expect(r.reply).toMatch(/restaurants with Jain dishes in Delhi that have dishes without listed gluten/);
+  });
+  it("delivery times are given to the model in Indian time", async () => {
+    const c = await chat(t, [start, { calls: [call("track_order")] }, { text: "On its way." }]);
+    await c.say("order a mysore masala dosa");
+    await c.say("yes");
+    await c.say("where is my order?");
+    expect(JSON.stringify(c.llm.requests.at(-1)!.messages)).toMatch(/7:\d\d\s?pm IST/i);
   });
 });

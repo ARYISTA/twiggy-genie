@@ -79,7 +79,12 @@ export function compact(tool: string, result: Record<string, unknown>): unknown 
         restaurant: r.restaurant.name,
         items: r.items.map(({ name, quantity }) => ({ name, quantity })),
         total: r.total,
-        estimated_delivery_at: r.estimated_delivery_at,
+        // The model repeats this as it is, and the user reads Indian time.
+        estimated_delivery_at: `${new Date(r.estimated_delivery_at).toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          dateStyle: "medium",
+          timeStyle: "short",
+        })} IST`,
         can_cancel: r.can_cancel,
       };
     }

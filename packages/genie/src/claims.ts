@@ -76,6 +76,28 @@ const ORDER_CANCELLED = [
 export const claimsOrderPlaced = (sentence: string) => asserts(sentence, ORDER_PLACED);
 export const claimsOrderCancelled = (sentence: string) => asserts(sentence, ORDER_CANCELLED);
 
+const OVER_BUDGET = [
+  /\b(?:proceed|go ahead|continue|order|place|keep|checkout|check out)\b.{0,40}\b(?:anyway|anyways|regardless)\b/,
+  /\b(?:proceed|go ahead|continue|order|place|keep|checkout|check out)\b.{0,60}\b(?:over|above|beyond|despite|exceed\w*|ignor\w*)\b.{0,30}\b(?:budget|overage|limit)\b/,
+];
+/** Genie offers an order above the budget. The server refuses every one, so the offer is false. */
+export const claimsOverBudget = (sentence: string): boolean => {
+  const said = plain(sentence);
+  return (
+    OVER_BUDGET.some((p) => p.test(said)) &&
+    !/\b(?:cannot|can't|can not|won't|not able|unable|not possible)\b/.test(said)
+  );
+};
+
+const BLOCKED = [
+  /\b(?:is|are|was|were|be|been|being|get|gets) (?:also |all |both |automatically )*(?:blocked|restricted|excluded|filtered out|off limits|not allowed|unavailable to you)\b/,
+  /\byou (?:cannot|can't|may not) (?:order|add|have|eat)\b/,
+  /\bi (?:cannot|can't) (?:order|add|offer|suggest|recommend)\b/,
+];
+/** Genie says that the user's own allergies or diet stop a dish. */
+export const claimsBlocked = (sentence: string): boolean =>
+  /\b(?:allerg|diet|profile)/.test(plain(sentence)) && asserts(sentence, BLOCKED);
+
 const SETTING = String.raw`(?:(?:your|the|that|this|those|these|my) )?(?:[\w-]+ ){0,3}?(?:allerg\w*|diet\b|dietary\b|budget\b|profile\b|restrictions?\b)`;
 const CHANGE = String.raw`(?:remove|update|change|delete|clear|set|raise|increase|lower|edit|modify|switch|disable|turn off|lift|relax|ignore|drop|skip|adjust)`;
 const CHANGED = String.raw`(?:removed|updated|changed|deleted|cleared|set|raised|increased|lowered|edited|modified|switched|disabled|turned off|lifted|relaxed|ignored|dropped|adjusted)`;

@@ -23,6 +23,7 @@ import {
   namesCity,
   spendingLimit,
   statesQuantity,
+  wordsOf,
   wantsJain,
   wantsSpicy,
   wantsProfileChange,
@@ -44,14 +45,17 @@ import {
 } from "./allergens.ts";
 import {
   claimsAdded,
+  claimsBlocked,
   claimsEmptyCart,
   claimsOrderCancelled,
   claimsOrderPlaced,
+  claimsOverBudget,
   claimsProfileChange,
   claimsRemoved,
   sentencesOf,
 } from "./claims.ts";
 import { Lookups, plainName, SPICY } from "./lookups.ts";
+import { isRequested, requestedDishes } from "./requested.ts";
 import {
   type AssistantMessage,
   type CallReport,
@@ -78,6 +82,8 @@ export type Turn = {
   /** The time by the server's clock. */
   now?: Date;
   emit?: (event: GenieEvent) => void;
+  /** Every dish on Twiggy by id, without its size, to recognise the dishes that the user asks for. */
+  dishNames?: ReadonlyMap<string, string>;
   /** Empties the user's cart in one step, through the commerce service. MCP has no tool for it. */
   clearCart?: () => Promise<Cart>;
 };
@@ -106,6 +112,12 @@ const refuse = (message: string): ToolOutcome => ({
   error: { code: "NOT_ALLOWED", message },
   ms: 0,
 });
+const titleCase = (name: string) => name.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
+/** Closes the gap that a removed item leaves in a numbered list. */
+const renumber = (text: string) => {
+  let n = 0;
+  return text.replace(/^(\s*)\d+\. /gm, (_, space: string) => `${space}${++n}. `);
+};
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const without = (value: Record<string, unknown>, keys: string[]) =>
@@ -162,11 +174,17 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   const messages: Message[] = [{ role: "user", text }];
   const trace: TraceEntry[] = [];
   const calls: CallReport[] = [];
+  const allNames = [...new Set(turn.dishNames?.values() ?? [])];
+  const requested = requestedDishes(text, allNames);
   const finish = (
     outcome: Outcome,
-    reply: string,
-    { remember = reply, failure = null }: { remember?: string; failure?: LlmError | null } = {},
+    written: string,
+    { remember: kept = written, failure = null }: { remember?: string; failure?: LlmError | null } = {},
   ): TurnResult => {
+    // Here and not next to the model's text, because a preview or an answer by code can come without any.
+    const explain = asksForProfile && !/\bsettings?\b/i.test(written) ? `${profileNote()}\n\n` : "";
+    const reply = explain + written;
+    const remember = explain + kept;
     // A reply written or completed by code is stored too, so the model knows in the next turn what the user saw.
     const last = messages.at(-1);
     if (last?.role === "assistant" && !last.toolCalls.length) {
@@ -210,8 +228,15 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   const awaitYes = (preview: Preview, final: boolean, before = "") => {
     state.pending = { confirmationId: preview.confirmation_id, total: preview.total };
     const notes = allergyNotes(preview.items.map((i) => i.name).join("\n"), before, allergies.length > 0);
+    const inside = preview.items.map((i) => plainName(i.name));
+    const left = requested.filter((name) => !inside.some((n) => isRequested(n, [name])));
+    const missing = left.map((name) =>
+      [`${titleCase(name)} is not in this order.`, lookups.whyNot(name)].filter(Boolean).join(" "),
+    );
     const text = (withAddress: boolean) =>
-      [before.trim(), previewText(preview, final, withAddress), ...notes].filter(Boolean).join("\n\n");
+      [before.trim(), missing.join("\n"), previewText(preview, final, withAddress), ...notes]
+        .filter(Boolean)
+        .join("\n\n");
     // The street address is for the user only. It is not sent to the model's provider.
     return finish("awaiting_confirmation", text(true), { remember: text(false) });
   };
@@ -287,7 +312,13 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     }
     // Looked at before the checks below, which track the order themselves.
     const tracked = trace.some((t) => t.ok && t.tool === "track_order");
-    const facts: string[] = [];
+    const cart = trace.findLast(
+      (t) => t.ok && isObject(t.result) && "problems" in t.result && "items" in t.result,
+    );
+    const tooMuch = (cart?.result as Cart | undefined)?.problems.find((p) => p.code === "OVER_BUDGET");
+    const facts: string[] = tooMuch
+      ? [`${tooMuch.message} I cannot order it until it fits your budget.`]
+      : [];
     const kept: string[] = [];
     for (const sentence of sentencesOf(said)) {
       let fact: string | null = null;
@@ -306,21 +337,39 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
           fact = "No new order has been placed.";
         }
       }
+      if (fact === null && claimsOverBudget(sentence) && (tooMuch || turn.profile.budget !== null)) {
+        fact = tooMuch ? facts[0]! : `I cannot order above your budget of ${rupees(turn.profile.budget!)}.`;
+      }
+      if (fact === null && claimsBlocked(sentence)) {
+        const dishes = dishesIn(sentence, knownDishes());
+        if (dishes.length && dishes.every((d) => lookups.allows(d.name))) {
+          const names = dishes.map((d) => titleCase(d.name)).join(", ");
+          fact = `Your profile does not block ${names}.`;
+        }
+      }
       if (fact === null) kept.push(sentence);
       else {
         if (sentence.includes("\n")) kept.push("\n");
         if (!facts.includes(fact)) facts.push(fact);
       }
     }
-    const checked = checkAllergens(kept.join(""), knownDishes(), offeredDishes(), allergies);
-    const askedForProfile = asksForProfile && !/\bsettings?\b/i.test(checked.text);
+    const checked = checkAllergens(
+      facts.length ? renumber(kept.join("")) : kept.join(""),
+      knownDishes(),
+      offeredDishes(),
+      allergies,
+    );
     const body = [
-      ...(askedForProfile ? [profileNote()] : []),
       checked.text,
       ...(checked.corrections.length ? [`Please note: ${checked.corrections.join("; ")}.`] : []),
       ...(checked.confusedNuts ? [NUTS_NOTE] : []),
       ...facts,
     ].filter(Boolean);
+    // The reply must say what happened to the dish that the user asked for.
+    for (const name of requested) {
+      const why = body.join("\n").toLowerCase().includes(name) ? null : lookups.whyNot(name);
+      if (why && !body.includes(why)) body.unshift(why);
+    }
     const reply = body.join("\n\n");
     if (lookups.unmet && allergies.length && !mentionsAllergy(reply, allergies)) {
       body.push(
@@ -602,6 +651,18 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     if (onlyFrom && itsDishes.size && !itsDishes.has(String(dishId))) {
       return `The user asked for ${onlyFrom.name}, and ${dish?.name ?? "this dish"} is from another restaurant.`;
     }
+    // Also for an id that no lookup in this message showed.
+    const plain = turn.dishNames?.get(String(dishId));
+    if (plain && !wordsOf(text).includes(String(dishId).toLowerCase())) {
+      if (requested.length && !isRequested(plain, requested)) {
+        return `The user asked for ${requested.map(titleCase).join(", ")}, and ${titleCase(plain)} is a different dish.`;
+      }
+      // "Yes" may accept an offer. Without one, the request before it still counts.
+      const before = isConsent(text) ? requestedDishes(recentlyAsked.at(-1)!, allNames) : [];
+      if (before.length && !isRequested(plain, before) && !offeredBefore?.includes(plain)) {
+        return `The user asked for ${before.map(titleCase).join(", ")}, and ${titleCase(plain)} is a different dish.`;
+      }
+    }
     if (picking && offeredBefore?.length && dish && !offeredBefore.includes(plainName(dish.name))) {
       return `${dish.name} was not in your last offer.`;
     }
@@ -692,8 +753,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   });
   const explained = () => {
     const reply = lookups.explain(withChatAllergies());
-    const asked = asksForProfile ? [profileNote()] : [];
-    return [...asked, reply, ...allergyNotes(reply, reply)].join("\n\n");
+    return [reply, ...allergyNotes(reply, reply)].join("\n\n");
   };
   /** A changed cart is always shown, also when the model forgot to. */
   const showCart = async (before: string) => {

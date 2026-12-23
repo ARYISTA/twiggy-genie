@@ -20,7 +20,7 @@ Phases 0 to 3 are complete.
 | Item                        | State                                                                                 |
 | --------------------------- | ------------------------------------------------------------------------------------- |
 | Implementation              | Complete                                                                              |
-| Automated tests             | 778 passing (361 unit, 307 integration, 105 security, 5 compatibility)                |
+| Automated tests             | 814 passing (386 unit, 318 integration, 105 security, 5 compatibility)                |
 | Scripted fake provider      | Tested                                                                                |
 | Full ordering flow          | One order placed with each real model, in the smoke test                              |
 | NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                       |

@@ -155,7 +155,7 @@ describe("only what was asked for", () => {
     );
     const r = await c.say("egg fried rice please");
     expect(r.results.map((x) => x.ok)).toEqual([true, true, false, false]);
-    expect(JSON.stringify(r.results[2]!.result)).toContain("something else");
+    expect(JSON.stringify(r.results[2]!.result)).toContain("different dish");
     expect((await c.cart()).items).toEqual([]);
   });
   it("adds no mild dish to a spicy request, whatever the model searched for", async () => {

@@ -183,6 +183,12 @@ export async function searchRestaurants(
 }
 
 /** The full menu. Dishes the user must not have are listed with the reasons, so they can be explained. */
+/** The name of every dish by its id, in lower case and without its size, such as "masala dosa". */
+export async function dishNames(ctx: Commerce): Promise<Map<string, string>> {
+  const rows = await ctx.db.select({ id: dishes.id, name: dishes.name }).from(dishes);
+  return new Map(rows.map((d) => [d.id, d.name.replace(/\s*\(.*/, "").toLowerCase()]));
+}
+
 export async function getMenu(ctx: Commerce, userId: string, restaurantId: string): Promise<MenuResult> {
   const user = await getUser(ctx.db, userId);
   const [row] = await ctx.db.select().from(restaurants).where(eq(restaurants.id, restaurantId));
