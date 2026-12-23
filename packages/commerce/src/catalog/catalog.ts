@@ -37,6 +37,14 @@ const toRestaurant = (ctx: Commerce, r: RestaurantRow, deliveryCity: string): Re
   delivers_to_you: r.city === deliveryCity,
 });
 
+/** Browsing another city is allowed, ordering from it is not. */
+const browseOnly = (city: string, deliveryCity: string) =>
+  city === deliveryCity
+    ? {}
+    : {
+        notice: `Browse only: restaurants in ${city} do not deliver to ${deliveryCity}. None of these dishes can be ordered.`,
+      };
+
 const toDish = (ctx: Commerce, d: DishRow, from: Point, to: Point | null): Dish => ({
   id: d.id,
   name: d.name,
@@ -152,6 +160,7 @@ export async function searchRestaurants(
   );
   return {
     deliver_to: describeLocation(location),
+    ...browseOnly(city, location.city),
     total: ranked.length,
     restaurants: ranked.slice(0, input.limit).map(({ row, dishes: matches }) => ({
       ...toRestaurant(ctx, row, location.city),
@@ -188,6 +197,7 @@ export async function getMenu(ctx: Commerce, userId: string, restaurantId: strin
   return {
     restaurant,
     deliver_to: describeLocation(location),
+    ...browseOnly(row.city, location.city),
     dishes: menu.map((d) => {
       const problems = dishProblems(d, user);
       return {

@@ -41,6 +41,9 @@ A model that gets empty results tends to keep guessing. Code limits that for eac
   name, and they only add to the profile.
 - A repeated search is not run. After 3 empty or repeated lookups, or 6 lookups in all, the model loses the search tools
   and must act or answer. If it still insists, code answers with the reasons.
+- A search stays in the delivery city, whatever city the model sends. It leaves it only when the user's message names another
+  city. Those results are marked as browse only, reach the model without dish ids, and code tells the user that nothing
+  from there can be ordered.
 - "Something nice" gets a question without a model call.
 - A restaurant that the user names is looked up by code. If it does not exist, is closed or is in another city, code says
   so. Nothing from another restaurant can be added in that message.

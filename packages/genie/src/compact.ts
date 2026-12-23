@@ -21,6 +21,7 @@ export function compact(tool: string, result: Record<string, unknown>): unknown 
     case "search_restaurants": {
       const r = result as unknown as SearchResult;
       return {
+        ...(r.notice && { notice: r.notice }),
         total: r.total,
         restaurants: r.restaurants.map((x) => ({
           id: x.id,
@@ -28,7 +29,8 @@ export function compact(tool: string, result: Record<string, unknown>): unknown 
           cuisine: x.cuisine,
           rating: x.rating,
           ...(!x.delivers_to_you && { delivers_to_you: false }),
-          dishes: x.dishes.map(dish),
+          // Without an id, a dish from another city can be talked about but not added.
+          dishes: x.dishes.map((d) => (x.delivers_to_you ? dish(d) : { ...dish(d), id: undefined })),
         })),
         blocked: r.blocked,
         ...(r.no_match && {
@@ -41,6 +43,7 @@ export function compact(tool: string, result: Record<string, unknown>): unknown 
       const r = result as unknown as MenuResult;
       const { id, name, cuisine, accepts_orders, delivers_to_you } = r.restaurant;
       return {
+        ...(r.notice && { notice: r.notice }),
         restaurant: { id, name, cuisine, accepts_orders, delivers_to_you },
         dishes: r.dishes.filter((d) => d.can_order).map(dish),
         cannot_order: r.dishes

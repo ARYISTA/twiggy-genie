@@ -1,4 +1,4 @@
-import type { Dish, MenuResult, SearchResult } from "@twiggy/contracts";
+import type { Dish, MenuResult, Restaurant, SearchResult } from "@twiggy/contracts";
 import {
   containsWords,
   hasSeveralWishes,
@@ -49,6 +49,13 @@ export class Lookups {
   readonly #seen = new Set<string>();
   /** Searches in the user's own words, and whether they found something. */
   readonly #wanted: Wish[] = [];
+  /** Seen in another city, so the user can read about them but not order them. */
+  readonly #far: { ids: Set<string>; names: Set<string>; city: string; home: string } = {
+    ids: new Set(),
+    names: new Set(),
+    city: "",
+    home: "",
+  };
   /** The closest dishes to what the user asked for, when that is not available. */
   #alternatives: DishFacts[] = [];
   readonly #text: string;
@@ -98,7 +105,7 @@ export class Lookups {
     const wish: Wish = {
       dish: wordsOf(dish ?? cuisine ?? ""),
       restaurant: wordsOf(restaurant ?? ""),
-      found: result.total > 0,
+      found: result.restaurants.some((r) => r.delivers_to_you),
     };
     if (allWords(wish).length && containsWords(allWords(wish), this.#text)) {
       this.#wanted.push(wish);
@@ -109,21 +116,48 @@ export class Lookups {
     this.learn(result);
   }
   learn(result: SearchResult) {
-    for (const r of result.restaurants) for (const d of r.dishes) this.#add(d, r);
+    for (const r of result.restaurants) {
+      if (r.delivers_to_you) for (const d of r.dishes) this.#add(d, r);
+      else this.#addFar(r, r.dishes, result.deliver_to.city);
+    }
   }
   sawMenu(result: MenuResult) {
     this.#count++;
     this.learnMenu(result);
   }
   learnMenu(result: MenuResult) {
+    if (!result.restaurant.delivers_to_you) {
+      return this.#addFar(result.restaurant, result.dishes, result.deliver_to.city);
+    }
     for (const d of result.dishes) if (d.can_order) this.#add(d, result.restaurant);
   }
+  #addFar(r: Restaurant, dishes: readonly Dish[], home: string) {
+    this.#far.city = r.city;
+    this.#far.home = home;
+    this.#far.names.add(r.name.toLowerCase());
+    for (const d of dishes) {
+      this.#far.ids.add(d.id);
+      this.#far.names.add(plainName(d.name));
+    }
+  }
+
+  /** What code adds to a reply that names something from another city, so it cannot pass for an offer. */
+  farNote(reply: string): string | null {
+    const said = reply.toLowerCase();
+    const here = new Set([...this.dishes.values()].map((d) => plainName(d.name)));
+    if (![...this.#far.names].some((n) => said.includes(n) && !here.has(n))) return null;
+    return `Restaurants in ${this.#far.city} do not deliver to ${this.#far.home}, so you cannot order these dishes.`;
+  }
+
   #add(d: Dish, r: DishFacts["restaurant"]) {
     this.dishes.set(d.id, toFacts(d, r));
   }
 
   /** Why this dish is not what the message asked for, or null. It never replaces the server's own rules. */
   mismatch(dishId: unknown): string | null {
+    if (this.#far.ids.has(String(dishId))) {
+      return `This dish is in ${this.#far.city} and cannot be delivered to ${this.#far.home}.`;
+    }
     const dish = this.dishes.get(String(dishId));
     const missing = this.#wanted.some((w) => !w.found);
     const minutes = minutesLimit(this.#text);

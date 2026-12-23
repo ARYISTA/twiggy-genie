@@ -24,6 +24,7 @@ exports[`tool list > keeps the published input and output schemas stable 1`] = `
     "name": "search_restaurants",
     "output": [
       "deliver_to",
+      "notice",
       "total",
       "restaurants",
       "blocked",
@@ -44,6 +45,7 @@ exports[`tool list > keeps the published input and output schemas stable 1`] = `
     "output": [
       "restaurant",
       "deliver_to",
+      "notice",
       "dishes",
     ],
     "required": [

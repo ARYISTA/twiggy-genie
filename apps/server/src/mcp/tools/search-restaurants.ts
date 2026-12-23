@@ -7,7 +7,8 @@ export const searchRestaurantsTool = defineTool({
   title: "Search restaurants",
   description:
     "Find open restaurants and matching dishes. The user's diet and allergies are always applied. `blocked` says why " +
-    "matching dishes were left out: tell the user, and offer an alternative instead of guessing. Prices are in " +
+    "matching dishes were left out: tell the user, and offer an alternative instead of guessing. Offer only dishes " +
+    "from restaurants with `delivers_to_you`. Prices are in " +
     "rupees. Delivery times are simulated.",
   input: searchInputSchema,
   output: searchResultSchema,

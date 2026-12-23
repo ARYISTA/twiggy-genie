@@ -135,7 +135,9 @@ export const searchInputSchema = z.strictObject({
     ),
   city: citySchema
     .optional()
-    .describe("City to browse. Defaults to the delivery city. Dishes from any other city cannot be ordered."),
+    .describe(
+      "Leave this out to find food that can be ordered: the delivery city is the default. Another city can only be browsed; never offer its dishes for ordering.",
+    ),
   cuisine: z
     .string()
     .trim()
@@ -170,6 +172,8 @@ export type SearchInput = z.input<typeof searchInputSchema>;
 export const NO_MATCH_REASONS = ["UNKNOWN_NAME", "NOT_IN_CITY", "CLOSED", "BLOCKED", "FILTERS"] as const;
 export const searchResultSchema = z.object({
   deliver_to: deliverToSchema,
+  /** Only when another city was browsed: nothing in this result can be ordered. */
+  notice: z.string().optional(),
   /** How many restaurants matched, before `limit`. */
   total: z.number().int(),
   restaurants: z.array(
@@ -211,6 +215,8 @@ export const menuInputSchema = z.strictObject({
 export const menuResultSchema = z.object({
   restaurant: restaurantSchema,
   deliver_to: deliverToSchema,
+  /** Only for a restaurant in another city: nothing on this menu can be ordered. */
+  notice: z.string().optional(),
   dishes: z.array(dishSchema.extend({ can_order: z.boolean(), problems: z.array(problemSchema) })),
 });
 export type MenuResult = z.infer<typeof menuResultSchema>;

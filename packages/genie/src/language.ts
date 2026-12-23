@@ -1,3 +1,5 @@
+import type { City } from "@twiggy/contracts";
+
 // Reads the few things in a user's message that code must decide, not a model: consent, cancellation and limits.
 // Limits found here can only make the server's rules stricter. When in doubt, consent is not given.
 
@@ -131,6 +133,18 @@ export const wantsSpicy = (text: string): boolean =>
 /** "Jain food": a wish for this message. A Jain profile needs no such word, because the server always applies it. */
 export const wantsJain = (text: string): boolean =>
   /(?<!\b(?:not|non|no) )\bjain\b/.test(words(text)) && !/\bor\b/.test(words(text));
+
+const CITY_NAMES: Record<City, RegExp> = {
+  Bengaluru: /\b(bengaluru|bangalore)\b/,
+  Mumbai: /\b(mumbai|bombay)\b/,
+  Delhi: /\bdelhi\b/,
+  Hyderabad: /\bhyderabad\b/,
+  Pune: /\bpune\b/,
+  Chennai: /\b(chennai|madras)\b/,
+};
+/** Whether the message itself names this city. Only then may a search leave the delivery city. */
+export const namesCity = (text: string, city: unknown): boolean =>
+  typeof city === "string" && Object.hasOwn(CITY_NAMES, city) && CITY_NAMES[city as City].test(words(text));
 
 /** The message names more than one thing, such as "a dosa and something sweet". */
 export const hasSeveralWishes = (text: string): boolean =>

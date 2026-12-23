@@ -18,6 +18,7 @@ import {
   lineToSwap,
   minutesLimit,
   namedRestaurant,
+  namesCity,
   spendingLimit,
   statesQuantity,
   wantsJain,
@@ -179,6 +180,8 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     }
     if (tool === "search_restaurants") {
       args.limit = lower(args.limit, SEARCH_LIMIT);
+      // Food from another city cannot be ordered, so a search leaves the delivery city only when the user says so.
+      if (!namesCity(text, args.city)) delete args.city;
       if (state.spendingLimit !== null) args.max_price = lower(args.max_price, state.spendingLimit);
       const minutes = minutesLimit(text);
       if (minutes !== null) args.max_eta_minutes = lower(args.max_eta_minutes, minutes);
@@ -280,7 +283,9 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
           `${restaurant.name} (${restaurant.id}) is closed and not taking orders now. I did not add anything. Would you like something from another restaurant?`,
         );
       }
-      onlyFrom = restaurant;
+      if (restaurant.delivers_to_you) onlyFrom = restaurant;
+      else
+        notes.push(`${restaurant.name} is in ${restaurant.city} and does not deliver to ${deliver_to.city}.`);
       itsDishes = new Set((menu.result as unknown as MenuResult).dishes.map((d) => d.id));
       lookups.learnMenu(menu.result as unknown as MenuResult);
     } else if (menu.error.code === "NOT_FOUND") {
@@ -539,7 +544,8 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
         }
         const removed = leaving && (await callTool("add_to_cart", leaving));
         const empty = removed?.ok && !(removed.result as unknown as Cart).items.length;
-        const reply = message.text.trim();
+        const note = lookups.farNote(message.text);
+        const reply = [message.text.trim(), ...(note ? [note] : [])].join("\n\n");
         return finish("replied", empty ? `${reply}\n\nYour cart is now empty.` : reply);
       }
 
