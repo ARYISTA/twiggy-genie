@@ -3,8 +3,12 @@ import { llmConfigSchema } from "@twiggy/genie";
 
 const positive = (fallback: number) => z.coerce.number().positive().default(fallback);
 
+const HOST_NAME = /^(\[[\da-f:]+\]|[a-z\d]([a-z\d.-]*[a-z\d])?)$/i;
+
 const schema = z.object({
-  DATABASE_URL: z.string().min(1, "Copy .env.example to .env first."),
+  DATABASE_URL: z
+    .string("Copy .env.example to .env first.")
+    .regex(/^postgres(ql)?:\/\//, "Must start with postgres:// or postgresql://."),
   HOST: z.string().default("127.0.0.1"),
   PORT: z.coerce.number().int().min(0).max(65535).default(3000),
   ALLOWED_HOSTS: z
@@ -15,8 +19,20 @@ const schema = z.object({
         .split(",")
         .map((host) => host.trim())
         .filter(Boolean),
-    ),
-  SERVICE_TIME: z.string().default("19:00"),
+    )
+    .pipe(z.array(z.string().regex(HOST_NAME, "Use host names only, without https:// or a port.")).min(1)),
+  /**
+   * The header in which the hosting platform puts the visitor's address, such as cf-connecting-ip. Set it only behind a
+   * proxy that always sets this header itself. Otherwise visitors could choose their own address.
+   */
+  CLIENT_IP_HEADER: z
+    .string()
+    .regex(/^[\w-]+$/)
+    .optional(),
+  SERVICE_TIME: z
+    .string()
+    .regex(/^(live|([01]\d|2[0-3]):[0-5]\d)$/, "Use HH:MM or live.")
+    .default("19:00"),
   DELIVERY_SPEED_KMPH: positive(25),
   SIMULATOR_SPEED: positive(1),
   QUOTE_TTL_MINUTES: positive(10),
@@ -24,7 +40,9 @@ const schema = z.object({
 });
 
 export function readConfig(env: Record<string, string | undefined>) {
-  const result = schema.safeParse(env);
+  // Hosting dashboards store a cleared field as empty text.
+  const given = Object.fromEntries(Object.entries(env).filter(([, value]) => value?.trim()));
+  const result = schema.safeParse(given);
   if (!result.success) throw new Error(`Invalid configuration:\n${z.prettifyError(result.error)}`);
   return result.data;
 }

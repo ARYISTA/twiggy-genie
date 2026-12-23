@@ -3,6 +3,7 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { connect, serviceClockFrom } from "@twiggy/commerce";
 import { providerFromConfig } from "@twiggy/genie";
 import { createApp } from "./app.ts";
+import { clientIp } from "./client-ip.ts";
 import { readConfig } from "./config.ts";
 
 const config = readConfig(process.env);
@@ -18,7 +19,11 @@ const app = createApp(
     quoteTtlMinutes: config.QUOTE_TTL_MINUTES,
   },
   {
-    clientKey: (c) => getConnInfo(c).remote.address ?? "unknown",
+    clientKey: (c) =>
+      clientIp(
+        getConnInfo(c).remote.address,
+        config.CLIENT_IP_HEADER && c.req.header(config.CLIENT_IP_HEADER),
+      ),
     allowedHosts: config.ALLOWED_HOSTS,
     llm,
   },
@@ -32,5 +37,6 @@ const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.POR
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  // Answers that have started are finished, so an order that is being placed is not cut off.
   process.once(signal, () => server.close(() => void pool.end()));
 }
