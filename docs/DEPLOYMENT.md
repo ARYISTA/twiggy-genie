@@ -33,7 +33,7 @@ Automatic deployment is off in `render.yaml`, so a push alone changes nothing.
 
 ```bash
 URL=https://twiggy-genie.onrender.com
-curl -s $URL/health
+curl -s $URL/health/ready     # {"status":"ready"}
 TOKEN=$(curl -s $URL/api/eval/token \
   -d '{ "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 }' | jq -r .token)
 npx @modelcontextprotocol/inspector --cli $URL/mcp --transport http \
@@ -54,7 +54,11 @@ docker run -p 3000:3000 -e DATABASE_URL=postgres://... twiggy-genie
 
 ## Limits of the free plans
 
-- Render stops a free service after 15 minutes without requests. The next request waits about a minute. Open the page
-  shortly before a demo or a test.
+- Render stops a free service after 15 minutes without requests. The next request waits about a minute. The page itself
+  comes from that server, so a new visitor first sees Render's own waiting page. Twiggy's waiting screen appears once the
+  page has loaded, for example while the database wakes up, or in a tab that was already open. Open the page shortly
+  before a demo or a test.
+- Render checks `/health/live`. Do not change it to `/health` or `/health/ready`: these use the database, which could then
+  never sleep and would use up Neon's free hours.
 - Rate limits and Genie's daily request limit are counted in memory, so they start again with the process.
 - Anyone can use the page, so visitors share the 500 model requests a day. MCP and the REST API do not use the model.

@@ -291,6 +291,11 @@ describe("the page", () => {
     for (const [, path] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
       expect((await app.request(path!)).status, path).toBe(200);
     }
+    // Also every module that the scripts import.
+    const script = await (await app.request("/app.js")).text();
+    for (const [, name] of script.matchAll(/^import .* from "\.(\/[^"]+)"/gm)) {
+      expect((await app.request(name!)).status, name).toBe(200);
+    }
     const etag = page.headers.get("etag")!;
     expect((await app.request("/", { headers: { "If-None-Match": etag } })).status).toBe(304);
   });

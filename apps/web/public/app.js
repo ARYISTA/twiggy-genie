@@ -1,17 +1,31 @@
 import { ApiError, createClient } from "./api.js";
+import { waitUntilReady } from "./connect.js";
 
 /** @typedef {ReturnType<typeof createClient>} Client */
 
 const TOKEN = "twiggy.token";
 const CHAT = "twiggy.chat";
+/** Text that was typed but not sent. */
+const DRAFT = "twiggy.draft";
 // Only for this tab, so a shared computer does not stay signed in.
 const store = window.sessionStorage;
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
 
+/** After this long without an answer, the server or its database may have gone to sleep. */
+const MAY_SLEEP_AFTER_MS = 4 * 60_000;
+let lastAnswer = 0;
+
 const api = createClient({
   token: store.getItem(TOKEN),
+  fetch: async (path, init) => {
+    const response = await fetch(path, init);
+    lastAnswer = Date.now();
+    return response;
+  },
   onSignedOut: () => {
+    const draft = store.getItem(DRAFT);
     store.clear();
+    keepDraft(draft ?? "");
     showWelcome();
     toast("Please sign in again.");
   },
@@ -28,6 +42,12 @@ let orders = [];
 let busy = false;
 /** Changes with every sign-in and sign-out, so that late answers for an earlier user are dropped. */
 let session = 0;
+
+/** Keeps unsent text through waiting, signing in and a reload. */
+function keepDraft(/** @type {string} */ text) {
+  if (text.trim()) store.setItem(DRAFT, text);
+  else store.removeItem(DRAFT);
+}
 
 // ---------- Building the page. Text is always set as text, never as HTML. ----------
 
@@ -370,6 +390,8 @@ function showWelcome(tab = "signup") {
             ),
           ),
         ),
+        store.getItem(DRAFT) &&
+          h("p", { class: "kept" }, `Your message is waiting in the chat: “${store.getItem(DRAFT)}”`),
         h("form", { onsubmit: submit }, forms[tab]()),
       ),
     ),
@@ -431,6 +453,8 @@ async function showMain() {
             maxlength: 1000,
             "aria-label": "Message to Genie",
             placeholder: "What would you like to eat?",
+            value: store.getItem(DRAFT),
+            oninput: (/** @type {any} */ e) => keepDraft(e.currentTarget.value),
             onkeydown: (/** @type {KeyboardEvent} */ e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.isComposing)
                 (e.preventDefault(), $("composer").requestSubmit());
@@ -935,7 +959,10 @@ async function send(/** @type {string} */ raw) {
   forgetChoices();
   setBusy(true);
   const box = $("text");
-  if (box.value.trim() === message) box.value = "";
+  if (box.value.trim() === message) {
+    box.value = "";
+    keepDraft("");
+  }
   userBubble(message);
   const { el, steps, text } = answerBubble();
   text.append(h("p", { class: "thinking" }, "Genie is thinking…"));
@@ -946,7 +973,17 @@ async function send(/** @type {string} */ raw) {
   let waiting = null;
   let streamed = "";
   let sent = false;
+  let reached = true;
   try {
+    // Asked before sending, because a message is sent only once.
+    if (Date.now() - lastAnswer > MAY_SLEEP_AFTER_MS) {
+      reached = await waitUntilReady({
+        onState: (state) => fill(text, h("p", { class: "thinking" }, `${CONNECTION[state][0]}…`)),
+      });
+      if (mine !== session) return;
+      if (!reached) throw new ApiError(503, "NOT_READY", "Twiggy did not answer. Your message was not sent.");
+      fill(text, h("p", { class: "thinking" }, "Genie is thinking…"));
+    }
     let id = store.getItem(CHAT);
     if (!id) store.setItem(CHAT, (id = await api.startChat()));
     for await (const event of api.say(/** @type {string} */ (id), message)) {
@@ -992,9 +1029,12 @@ async function send(/** @type {string} */ raw) {
         h("p", null, "Your cart and orders on this page are up to date. Check them before you try again."),
     );
     // The message was refused before Genie read it, so it can be sent again.
-    if (!lost) box.value = message;
+    if (!lost) {
+      box.value = message;
+      keepDraft(message);
+    }
   }
-  await refresh();
+  if (reached) await refresh();
   if (mine !== session) return;
   setBusy(false);
   askForYes(el, waiting);
@@ -1004,22 +1044,86 @@ async function send(/** @type {string} */ raw) {
 
 // ---------- Start ----------
 
+/** The heading and the explanation for each state. */
+const CONNECTION = /** @type {Record<import("./connect.js").ConnectionState, [string, string]>} */ ({
+  connecting: ["Connecting", "Saying hello to Twiggy."],
+  waking: ["Waking up the kitchen", "Twiggy rests when nobody is ordering. This can take about a minute."],
+  database: ["Checking database", "The kitchen is awake. Fetching the menus."],
+  ready: ["Ready", "Come on in."],
+  failed: ["Connection failed", "Twiggy did not answer. Check your internet connection, then try again."],
+});
+const STAGES = /** @type {const} */ (["connecting", "waking", "database", "ready"]);
+
+/** The waiting screen. Only its status changes, so that typing is not interrupted. */
+function waitingScreen() {
+  const status = h("div", { class: "status", role: "status" });
+  const stages = h("ol", { class: "stages", "aria-hidden": "true" });
+  const retry = h("div");
+  const el = h(
+    "main",
+    { class: "waiting-room" },
+    h(
+      "div",
+      { class: "pot", "aria-hidden": "true" },
+      h("i"),
+      h("i"),
+      h("i"),
+      h("img", { src: "/icon.svg", alt: "", width: 88, height: 88 }),
+    ),
+    status,
+    stages,
+    retry,
+    h(
+      "label",
+      null,
+      "What would you like to eat?",
+      h("textarea", {
+        rows: 2,
+        maxlength: 1000,
+        placeholder: "Something spicy under ₹300",
+        value: store.getItem(DRAFT),
+        oninput: (/** @type {any} */ e) => keepDraft(e.currentTarget.value),
+      }),
+      h("small", { class: "hint" }, "Type now if you like. Your message will be waiting in the chat."),
+    ),
+  );
+  /** @param {import("./connect.js").ConnectionState} state @param {string} [why] */
+  const show = (state, why) => {
+    el.dataset.state = state;
+    const at = STAGES.findIndex((s) => s === state);
+    fill(status, h("h1", null, CONNECTION[state][0]), h("p", null, why ?? CONNECTION[state][1]));
+    fill(
+      stages,
+      STAGES.map((s, i) => h("li", { class: i < at ? "done" : i === at ? "now" : "" }, CONNECTION[s][0])),
+    );
+    fill(retry, state === "failed" && h("button", { class: "primary", onclick: begin }, "Try again"));
+  };
+  return { el, show };
+}
+
 async function begin() {
+  const screen = waitingScreen();
+  let shown = false;
+  const reveal = () => {
+    if (!shown) fill(root, screen.el);
+    shown = true;
+  };
+  // A quick start goes straight to the page, without a flash of this screen.
+  const soon = window.setTimeout(reveal, 500);
   try {
+    if (!(await waitUntilReady({ onState: (state) => screen.show(state) }))) return reveal();
     options = await api.options();
+    // Long enough to be read.
+    if (shown) await new Promise((resolve) => setTimeout(resolve, 500));
+    clearTimeout(soon);
     if (store.getItem(TOKEN)) await showMain();
     else showWelcome();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return;
-    fill(
-      root,
-      h(
-        "main",
-        { class: "loading" },
-        h("p", null, messageOf(e)),
-        h("button", { class: "primary", onclick: begin }, "Try again"),
-      ),
-    );
+    screen.show("failed", messageOf(e));
+    reveal();
+  } finally {
+    clearTimeout(soon);
   }
 }
 void begin();

@@ -6,7 +6,8 @@ services:
     runtime: docker
     region: singapore
     plan: free
-    healthCheckPath: /health
+    # Not /health/ready: that uses the database, and asking all the time would never let it sleep.
+    healthCheckPath: /health/live
     autoDeployTrigger: "off"
     envVars:
       - key: DATABASE_URL

@@ -90,6 +90,10 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - The buttons under a question send the same words as typing them. Code on the server decides what they confirm.
 - "Review order" uses the same preview, confirmation id and second step above ₹2,000 as every other client.
 - A message or an order is never sent again by itself after a lost connection. The page says so and reloads the orders.
+- At the start, `connect.js` asks `/health/ready` until the server can take orders. After half a second a waiting screen
+  shows the state. The pauses grow from 1 to 8 seconds, and it stops after 2 minutes with "Try again".
+- Text typed on that screen waits in the chat box, also through sign-up. The user sends it.
+- After 4 quiet minutes the page asks `/health/ready` before it sends a message, so a sleeping server gets it once.
 - Text is always set as text, never as HTML. The token is in `sessionStorage` and ends with the tab.
 
 ## Start and failures

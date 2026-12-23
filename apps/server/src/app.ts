@@ -15,6 +15,7 @@ import { optionRoutes } from "./api/routes/options.ts";
 import { orderRoutes } from "./api/routes/orders.ts";
 import { profileRoutes } from "./api/routes/profile.ts";
 import { restaurantRoutes } from "./api/routes/restaurants.ts";
+import { healthRoutes } from "./health.ts";
 import { createMcpEndpoint } from "./mcp/server.ts";
 import { webRoutes } from "./web.ts";
 
@@ -49,6 +50,8 @@ export function createApp(ctx: Commerce, { clientKey, allowedHosts, llm }: Optio
     await ctx.db.execute("select 1");
     return c.json({ status: "ok" });
   });
+
+  app.route("/health", healthRoutes(ctx));
 
   app.route("/", webRoutes());
   app.route("/api/options", optionRoutes(ctx, Boolean(llm)));
