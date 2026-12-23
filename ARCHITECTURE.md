@@ -31,7 +31,7 @@ Web app and API clients ───────────────► /api/* 
 | `packages/commerce`  | All rules: accounts, search, policy, pricing, ETA, cart, quotes, orders, simulator | Done  |
 | `apps/server`        | Hono: `/api`, `/mcp` and `/api/genie`                                              | Done  |
 | `packages/genie`     | Agent, model providers, consent and conversations                                  | Done  |
-| `apps/web`           | The web page: plain HTML, CSS and JavaScript modules                               | Done  |
+| `apps/web`           | The web app: plain HTML, CSS and JavaScript modules                                | Done  |
 | `evals`              | Test set, grader and runner                                                        | Done  |
 
 ## MCP requests
@@ -85,7 +85,15 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 
 ## Web app
 
-- `apps/web/public/api.js` calls the REST API, and `app.js` draws the answers. Neither decides what may be ordered.
+- There is no framework and no build step. `api.js` calls the REST API, `app.js` picks the page from the address
+  (`#/genie`, `#/shops`, `#/orders`), and each page has its own module. None of them decides what may be ordered.
+- Restaurants and menus come from the REST routes that also serve other clients. The server filters them by diet and
+  allergies, and gives the reason for each dish that a menu lists as not available.
+- Every picture is drawn in code by `art.js`: food, shops, Genie and the courier. There are no image files to license.
+- The order picture follows the status from the server. The courier moves only when the status changes, and its place on
+  the street stands for that status. It is not a map position.
+- `style.css` starts with the design tokens. `stage.js` holds all motion. It uses Motion's 5 kB (gzipped) browser build,
+  and shows still pictures to people who asked their system for less motion.
 - Cart changes send the cart id and version that the user sees, so an outdated page cannot change a newer cart.
 - The buttons under a question send the same words as typing them. Code on the server decides what they confirm.
 - "Review order" uses the same preview, confirmation id and second step above ₹2,000 as every other client.
@@ -94,6 +102,7 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
   shows the state. The pauses grow from 1 to 8 seconds, and it stops after 2 minutes with "Try again".
 - Text typed on that screen waits in the chat box, also through sign-up. The user sends it.
 - After 4 quiet minutes the page asks `/health/ready` before it sends a message, so a sleeping server gets it once.
+- The fonts and Motion are served by this server. The page loads nothing from other sites.
 - Text is always set as text, never as HTML. The token is in `sessionStorage` and ends with the tab.
 
 ## Start and failures

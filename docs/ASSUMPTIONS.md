@@ -77,10 +77,12 @@ The sources do not cover these. Each can be changed in one place.
 
 ## Choices made while building the web app
 
-| Id  | Choice                                                                                                                                         |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| W1  | The page asks for an address line and a city, not a map position. The city's reference point from A2 is used for the ETA, and the page says so |
-| W2  | "Try it" creates the same kind of user as `/api/eval/token`, plus the address that was typed                                                   |
+| Id  | Choice                                                                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W1  | The page asks for an address line and a city, not a map position. The city's reference point from A2 is used for the ETA, and the page says so    |
+| W2  | "Try it" creates the same kind of user as `/api/eval/token`, plus the address that was typed                                                      |
+| W3  | The street on the tracking page is an illustration. The courier's place shows the order's simulated status, not a position                        |
+| W4  | A shop's picture depends only on its cuisine, its id and whether it is open. It says nothing about the real look, size or quality of a restaurant |
 
 ## Choices made while building phase 4
 

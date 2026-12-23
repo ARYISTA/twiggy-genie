@@ -2,6 +2,8 @@
 
 Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
+![The landing page: a pixel-art food street with Genie on a cloud](docs/screenshots/landing.png)
+
 Three pieces share one set of server-side safety rules:
 
 1. **Twiggy Commerce API**: restaurants, menus, carts, orders and an order-status simulator.
@@ -38,8 +40,19 @@ npm test
 npm start             # http://127.0.0.1:3000
 ```
 
-Open <http://127.0.0.1:3000> for the web app. **Try it** starts with a new test user and needs no email. The page has the
-chat with every tool step, a live cart, an order review, and order tracking and cancellation.
+Open <http://127.0.0.1:3000> for the web app. **Try it** starts with a new test user and needs no email. The app has the
+chat with every tool step, restaurants and menus filtered by your diet and allergies, a live cart, an order review, and
+order tracking and cancellation.
+
+| Chat with a live cart                                                            | Restaurants                                                                         |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| ![Genie shows its steps and waits for a yes](docs/screenshots/genie.png)         | ![Restaurants drawn as small storefronts](docs/screenshots/restaurants.png)         |
+| **Menu**                                                                         | **Tracking**                                                                        |
+| ![A menu with prices, allergens and quantity buttons](docs/screenshots/menu.png) | ![The courier moves when the order's status changes](docs/screenshots/tracking.png) |
+
+It works the same on a phone:
+
+![Landing, chat, menu and order tracking on a phone](docs/screenshots/mobile.png)
 
 See [docs/API.md](docs/API.md) for the endpoints and a complete order from the command line.
 

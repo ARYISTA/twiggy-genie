@@ -21,7 +21,7 @@ the deployment.
 | Item                        | State                                                                              |
 | --------------------------- | ---------------------------------------------------------------------------------- |
 | Implementation              | Complete                                                                           |
-| Automated tests             | 862 passing (405 unit, 347 integration, 105 security, 5 compatibility)             |
+| Automated tests             | 865 passing (405 unit, 350 integration, 105 security, 5 compatibility)             |
 | Scripted fake provider      | Tested                                                                             |
 | Full ordering flow          | One order placed with each real model, in the smoke test                           |
 | NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                    |
