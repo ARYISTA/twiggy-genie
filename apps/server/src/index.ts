@@ -15,7 +15,7 @@ const app = createApp(
     simulatorSpeed: config.SIMULATOR_SPEED,
     quoteTtlMinutes: config.QUOTE_TTL_MINUTES,
   },
-  (c) => getConnInfo(c).remote.address ?? "unknown",
+  { clientKey: (c) => getConnInfo(c).remote.address ?? "unknown", allowedHosts: config.ALLOWED_HOSTS },
 );
 
 const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.PORT }, ({ port }) => {

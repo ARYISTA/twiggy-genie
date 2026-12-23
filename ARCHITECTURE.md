@@ -1,6 +1,6 @@
 # Architecture
 
-The commerce engine and REST API exist today. Parts marked _planned_ describe the agreed design.
+The commerce engine, REST API and MCP server exist today. Parts marked _planned_ describe the agreed design.
 
 ```text
 External assistants ──┐
@@ -22,13 +22,23 @@ Web app and API clients ───────────────► /api/* 
 
 ## Modules
 
-| Path                 | Role                                                                               | State                    |
-| -------------------- | ---------------------------------------------------------------------------------- | ------------------------ |
-| `packages/contracts` | Zod schemas and error codes shared by REST and MCP                                 | Done                     |
-| `packages/commerce`  | All rules: accounts, search, policy, pricing, ETA, cart, quotes, orders, simulator | Done                     |
-| `apps/server`        | Hono: `/api` done; `/mcp` and `/genie` later                                       | _Partly, phases 3 and 4_ |
-| `apps/web`           | React and Vite                                                                     | _Planned, phase 5_       |
-| `evals`              | Intent and adversarial runs                                                        | _Planned, phase 6_       |
+| Path                 | Role                                                                               | State              |
+| -------------------- | ---------------------------------------------------------------------------------- | ------------------ |
+| `packages/contracts` | Zod schemas and error codes shared by REST and MCP                                 | Done               |
+| `packages/commerce`  | All rules: accounts, search, policy, pricing, ETA, cart, quotes, orders, simulator | Done               |
+| `apps/server`        | Hono: `/api` and `/mcp` done; `/genie` later                                       | _Partly, phase 4_  |
+| `apps/web`           | React and Vite                                                                     | _Planned, phase 5_ |
+| `evals`              | Intent and adversarial runs                                                        | _Planned, phase 6_ |
+
+## MCP requests
+
+1. The host and origin are checked, which stops DNS rebinding from a web page.
+2. The bearer token is looked up on **every** request. The user id comes from that database row; no tool accepts one.
+3. The request gets its own MCP server object holding that user id, so no session or user state is shared.
+4. The SDK checks the arguments against the shared Zod schema. Unknown fields, such as `user_id`, are refused.
+5. The tool calls one function in `packages/commerce`. Files in `apps/server/src/mcp/tools` contain no rules.
+
+Refusals are tool results with `isError: true` and the same error body as REST, so a model can read the reason.
 
 ## Order safety
 

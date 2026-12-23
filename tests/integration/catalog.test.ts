@@ -83,6 +83,15 @@ describe("search", () => {
     expect(result.total).toBe(0);
     expect(result.blocked.reasons[0]).toContain("sesame");
   });
+  it("can browse another city, without ETAs, and an ETA limit then matches nothing", async () => {
+    const userId = await t.newUser({ city: "Pune" });
+    const mumbai = await search(userId, { city: "Mumbai" });
+    expect(mumbai.deliver_to.city).toBe("Pune");
+    expect(mumbai.total).toBeGreaterThan(0);
+    expect(mumbai.restaurants.every((r) => r.city === "Mumbai" && !r.delivers_to_you)).toBe(true);
+    expect(mumbai.dishes.every((d) => d.eta === null)).toBe(true);
+    expect((await search(userId, { city: "Mumbai", max_eta_minutes: 1000 })).total).toBe(0);
+  });
   it("never lists a closed restaurant", async () => {
     const { restaurants } = await search(await t.newUser());
     expect(restaurants.map((r) => r.id)).not.toContain("R013");
@@ -132,7 +141,7 @@ describe("menu", () => {
   });
   it("shows a menu from another city as not deliverable, without an ETA", async () => {
     const menu = await getMenu(t.ctx, await t.newUser({ city: "Pune" }), "R001");
-    expect(menu.delivers_to_you).toBe(false);
+    expect(menu.restaurant.delivers_to_you).toBe(false);
     expect(menu.dishes.every((d) => !d.can_order && d.eta === null)).toBe(true);
   });
   it("fails for an unknown restaurant", async () => {

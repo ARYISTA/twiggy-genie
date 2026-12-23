@@ -23,7 +23,7 @@ const DISHES_PER_RESTAURANT = 5;
 const MAX_REASONS = 5;
 
 /** The restaurant's free-text description is left out on purpose: it is untrusted and can hold prompt injections. */
-const toRestaurant = (ctx: Commerce, r: RestaurantRow): Restaurant => ({
+const toRestaurant = (ctx: Commerce, r: RestaurantRow, deliveryCity: string): Restaurant => ({
   id: r.id,
   name: r.name,
   city: citySchema.parse(r.city),
@@ -32,6 +32,7 @@ const toRestaurant = (ctx: Commerce, r: RestaurantRow): Restaurant => ({
   price_band: r.priceBand,
   open_hours: r.openHours,
   accepts_orders: availabilityOf(r, ctx.serviceClock).acceptsOrders,
+  delivers_to_you: r.city === deliveryCity,
 });
 
 const toDish = (ctx: Commerce, d: DishRow, from: Point, to: Point | null): Dish => ({
@@ -58,7 +59,10 @@ function matchesQuery(query: string, text: string): boolean {
   });
 }
 
-/** Restaurants that can deliver to the user now, with dishes that match the filters and the user's profile. */
+/**
+ * Open restaurants with dishes that match the filters and the user's profile. Another city can be browsed, but its
+ * dishes have no ETA and ordering refuses them.
+ */
 export async function searchRestaurants(
   ctx: Commerce,
   userId: string,
@@ -69,12 +73,15 @@ export async function searchRestaurants(
   const location = await deliveryLocation(ctx.db, user);
   const profile = { diet: user.diet, allergens: [...user.allergens, ...(input.exclude_allergens ?? [])] };
 
+  const city = input.city ?? location.city;
+  const destination = city === location.city ? location : null;
+
   // A city holds about 500 dishes, so filtering here lets search use the same policy code as ordering.
   const rows = await ctx.db
     .select({ r: restaurants, d: dishes })
     .from(restaurants)
     .innerJoin(dishes, eq(dishes.restaurantId, restaurants.id))
-    .where(eq(restaurants.city, location.city));
+    .where(eq(restaurants.city, city));
 
   const found = new Map<string, { row: RestaurantRow; dishes: Dish[] }>();
   const reasons = new Set<string>();
@@ -88,8 +95,9 @@ export async function searchRestaurants(
     if (input.min_spice !== undefined && d.spiceLevel < input.min_spice) continue;
     if (input.max_spice !== undefined && d.spiceLevel > input.max_spice) continue;
     if (input.query && !matchesQuery(input.query, `${d.name} ${r.name} ${r.cuisine}`)) continue;
-    const dish = toDish(ctx, d, r, location);
-    if (input.max_eta_minutes !== undefined && dish.eta!.minutes > input.max_eta_minutes) continue;
+    const dish = toDish(ctx, d, r, destination);
+    if (input.max_eta_minutes !== undefined && !(dish.eta && dish.eta.minutes <= input.max_eta_minutes))
+      continue;
 
     const problems = dishProblems(d, profile);
     if (problems.length) {
@@ -109,7 +117,7 @@ export async function searchRestaurants(
     deliver_to: describeLocation(location),
     total: ranked.length,
     restaurants: ranked.slice(0, input.limit).map(({ row, dishes: matches }) => ({
-      ...toRestaurant(ctx, row),
+      ...toRestaurant(ctx, row, location.city),
       matching_dishes: matches.length,
       dishes: matches
         .sort((a, b) => b.rating - a.rating || a.price - b.price || a.id.localeCompare(b.id))
@@ -125,8 +133,8 @@ export async function getMenu(ctx: Commerce, userId: string, restaurantId: strin
   const [row] = await ctx.db.select().from(restaurants).where(eq(restaurants.id, restaurantId));
   if (!row) throw new CommerceError("NOT_FOUND", `There is no restaurant ${restaurantId}.`);
   const location = await deliveryLocation(ctx.db, user);
-  const delivers = row.city === location.city;
-  const restaurant = toRestaurant(ctx, row);
+  const restaurant = toRestaurant(ctx, row, location.city);
+  const delivers = restaurant.delivers_to_you;
   const menu = await ctx.db
     .select()
     .from(dishes)
@@ -135,7 +143,6 @@ export async function getMenu(ctx: Commerce, userId: string, restaurantId: strin
   return {
     restaurant,
     deliver_to: describeLocation(location),
-    delivers_to_you: delivers,
     dishes: menu.map((d) => {
       const problems = dishProblems(d, user);
       return {

@@ -119,8 +119,19 @@ async function ownOrder(ctx: Commerce, tx: Transaction, userId: string, orderId:
   return advance(ctx, tx, order);
 }
 
-export const trackOrder = (ctx: Commerce, userId: string, orderId: string): Promise<Order> =>
-  withUserLock(ctx, userId, async (tx) => toOrder(tx, await ownOrder(ctx, tx, userId, orderId)));
+/** One order, or the most recent one when no id is given. */
+export const trackOrder = (ctx: Commerce, userId: string, orderId?: string): Promise<Order> =>
+  withUserLock(ctx, userId, async (tx) => {
+    if (orderId) return toOrder(tx, await ownOrder(ctx, tx, userId, orderId));
+    const [latest] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.userId, userId))
+      .orderBy(desc(orders.placedAt), asc(orders.id))
+      .limit(1);
+    if (!latest) throw new CommerceError("NOT_FOUND", "You have no orders yet.");
+    return toOrder(tx, await advance(ctx, tx, latest));
+  });
 
 /** The user's most recent orders, newest first. */
 export const listOrders = (ctx: Commerce, userId: string): Promise<Order[]> =>

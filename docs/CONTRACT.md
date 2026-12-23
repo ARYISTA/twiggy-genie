@@ -37,10 +37,10 @@ Endpoint: `/mcp`, Streamable HTTP, one bearer token per user. Fixed tool names:
 | `view_cart`          |                                                                     | Returns total and cart version                                                             |
 | `preview_order`      | Returns a confirmation id                                           | Optional `max_total` can only tighten the limit                                            |
 | `place_order`        | Needs a valid, unexpired confirmation id from `preview_order`       | Two steps above ₹2,000                                                                     |
-| `track_order`        | PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED        |                                                                                            |
+| `track_order`        | PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED        | `order_id` is optional: the latest order is used                                           |
 | `cancel_order`       |                                                                     | Allowed in PLACED and ACCEPTED                                                             |
 
-All tools have typed input and output schemas. No tool accepts a user id: identity comes only from the token.
+Details and client setup: [MCP.md](MCP.md). All tools have typed input and output schemas. No tool accepts a user id: identity comes only from the token.
 
 ## Mandatory requirements
 

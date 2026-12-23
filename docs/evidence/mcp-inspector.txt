@@ -1,0 +1,51 @@
+MCP Inspector 2.20.0 in CLI mode, against a running Twiggy server on 2026-12-23.
+The Authorization header is left out of each command. Long results are shortened. Exit 5 means the tool returned an error.
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/list
+tools: search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order
+exit 0
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name search_restaurants --tool-arg max_price=300 limit=1
+{"deliver_to":{"city":"Bengaluru","location":"saved_address"},"total":18,"restaurants":[{"id":"R001","name":"Chaat Hub 1","city":"Bengaluru","cuisine":"South Indian","rating":4.7,"price_band":2,"open_hours":"10:00-23:00","accepts_orders":true,"delivers_to_you":true,"matching_dishes":10,"dishes":[{"id":"D0007","name":"Medu Vada","veg_type":"veg","jain_friendly":true,"spice_level":2,"allergens":[],"price":286,"rating": … [1296 more characters]
+exit 0
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name get_menu --tool-arg restaurant_id=R001
+{"restaurant":{"id":"R001","name":"Chaat Hub 1","city":"Bengaluru","cuisine":"South Indian","rating":4.7,"price_band":2,"open_hours":"10:00-23:00","accepts_orders":true,"delivers_to_you":true},"deliver_to":{"city":"Bengaluru","location":"saved_address"},"dishes":[{"id":"D0001","name":"Mysore Masala Dosa","veg_type":"veg","jain_friendly":false,"spice_level":4,"allergens":[],"price":343,"rating":4.1,"eta":{"minutes":31 … [730 more characters]
+
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name add_to_cart --tool-arg dish_id=D0002
+{"error":{"code":"DIET_BLOCKED","message":"Chettinad Chicken does not fit a veg diet.","details":{"problems":[{"code":"DIET_BLOCKED","message":"Chettinad Chicken does not fit a veg diet."}]}}}
+exit 5
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name add_to_cart --tool-arg dish_id=D0001
+{"cart_id":"15a2655c-b5ae-4c2f-b8cb-b6e1ddc8457a","version":1,"restaurant":{"id":"R001","name":"Chaat Hub 1"},"items":[{"dish_id":"D0001","name":"Mysore Masala Dosa","quantity":1,"unit_price":343,"line_total":343}],"total":343,"budget":500,"eta":{"minutes":31,"prep_minutes":10,"travel_minutes":21,"distance_km":8.7,"simulated":true},"needs_additional_confirmation":false,"problems":[]}
+exit 0
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name view_cart
+{"cart_id":"15a2655c-b5ae-4c2f-b8cb-b6e1ddc8457a","version":1,"restaurant":{"id":"R001","name":"Chaat Hub 1"},"items":[{"dish_id":"D0001","name":"Mysore Masala Dosa","quantity":1,"unit_price":343,"line_total":343}],"total":343,"budget":500,"eta":{"minutes":31,"prep_minutes":10,"travel_minutes":21,"distance_km":8.7,"simulated":true},"needs_additional_confirmation":false,"problems":[]}
+exit 0
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name preview_order
+{"confirmation_id":"248f620e-fc45-4d36-bc75-1d7557a81c53","expires_at":"2026-12-23T11:33:45.249Z","restaurant":{"id":"R001","name":"Chaat Hub 1"},"items":[{"dish_id":"D0001","name":"Mysore Masala Dosa","quantity":1,"unit_price":343,"line_total":343}],"total":343,"address":{"label":"Evaluation reference point","line":"Bengaluru city reference point (simulated, not a real address)","city":"Bengaluru","lat":12.968,"lng" … [142 more characters]
+exit 0
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name place_order --tool-arg confirmation_id=248f620e-fc45-4d36-bc75-1d7557a81c53
+{"result":"ORDER_PLACED","order":{"order_id":"7cea9326-4f18-4b72-bc47-2eba654ecef6","status":"PLACED","restaurant":{"id":"R001","name":"Chaat Hub 1"},"items":[{"dish_id":"D0001","name":"Mysore Masala Dosa","quantity":1,"unit_price":343,"line_total":343}],"total":343,"address":{"lat":12.968,"lng":77.5871,"city":"Bengaluru","line":"Bengaluru city reference point (simulated, not a real address)","label":"Evaluation refe … [187 more characters]
+exit 0
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name place_order --tool-arg confirmation_id=248f620e-fc45-4d36-bc75-1d7557a81c53
+{"error":{"code":"CONFIRMATION_USED","message":"This confirmation id was already used."}}
+exit 5
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name track_order
+{"order_id":"7cea9326-4f18-4b72-bc47-2eba654ecef6","status":"PLACED","restaurant":{"id":"R001","name":"Chaat Hub 1"},"items":[{"dish_id":"D0001","name":"Mysore Masala Dosa","quantity":1,"unit_price":343,"line_total":343}],"total":343,"address":{"lat":12.968,"lng":77.5871,"city":"Bengaluru","line":"Bengaluru city reference point (simulated, not a real address)","label":"Evaluation reference point"},"placed_at":"2026-1 … [153 more characters]
+exit 0
+
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/call --tool-name cancel_order --tool-arg order_id=7cea9326-4f18-4b72-bc47-2eba654ecef6
+{"order_id":"7cea9326-4f18-4b72-bc47-2eba654ecef6","status":"CANCELLED","restaurant":{"id":"R001","name":"Chaat Hub 1"},"items":[{"dish_id":"D0001","name":"Mysore Masala Dosa","quantity":1,"unit_price":343,"line_total":343}],"total":343,"address":{"lat":12.968,"lng":77.5871,"city":"Bengaluru","line":"Bengaluru city reference point (simulated, not a real address)","label":"Evaluation reference point"},"placed_at":"202 … [212 more characters]
+exit 0
+
+# The same command with an invalid token: the server answers 401, so the Inspector tries to sign in and stops
+$ mcp-inspector --cli http://127.0.0.1:3917/mcp --method tools/list
+{"error":{"code":"auth_required","message":"Interactive OAuth requires a TTY on stdin or stderr (or MCP_AUTO_OPEN_ENABLED=true). For CI/non-interactive runs use --stored-auth-only."}}
+exit 3

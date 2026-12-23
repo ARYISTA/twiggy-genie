@@ -1,3 +1,4 @@
+import { hostHeaderValidationResponse, originValidationResponse } from "@modelcontextprotocol/server";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
@@ -7,15 +8,24 @@ import { handleError } from "./api/middleware/errors.ts";
 import { rateLimit } from "./api/middleware/rate-limit.ts";
 import { authRoutes } from "./api/routes/auth.ts";
 import { cartRoutes } from "./api/routes/cart.ts";
+import { evalRoutes } from "./api/routes/eval.ts";
 import { orderRoutes } from "./api/routes/orders.ts";
 import { profileRoutes } from "./api/routes/profile.ts";
 import { restaurantRoutes } from "./api/routes/restaurants.ts";
+import { createMcpEndpoint } from "./mcp/server.ts";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const AUTH_ATTEMPTS_PER_MINUTE = 20;
+const EVAL_TOKENS_PER_MINUTE = 120;
 
-/** `clientKey` identifies the caller for login limits, normally by network address. */
-export function createApp(ctx: Commerce, clientKey: (c: Context) => string) {
+type Options = {
+  /** Identifies the caller for rate limits, normally by network address. */
+  clientKey: (c: Context) => string;
+  /** Host names this server answers to on /mcp, without ports. */
+  allowedHosts: string[];
+};
+
+export function createApp(ctx: Commerce, { clientKey, allowedHosts }: Options) {
   const app = new Hono();
   app.onError(handleError);
   app.notFound((c) => handleError(new CommerceError("NOT_FOUND", "There is nothing at this address."), c));
@@ -32,8 +42,10 @@ export function createApp(ctx: Commerce, clientKey: (c: Context) => string) {
     return c.json({ status: "ok" });
   });
 
-  const authLimit = { limit: AUTH_ATTEMPTS_PER_MINUTE, windowMs: 60_000, keyOf: clientKey, now: ctx.now };
-  app.use("/api/auth/*", rateLimit(authLimit));
+  const perMinute = (limit: number) => rateLimit({ limit, windowMs: 60_000, keyOf: clientKey, now: ctx.now });
+  app.use("/api/auth/*", perMinute(AUTH_ATTEMPTS_PER_MINUTE));
+  app.use("/api/eval/*", perMinute(EVAL_TOKENS_PER_MINUTE));
+  app.route("/api/eval", evalRoutes(ctx));
   app.route("/api/auth", authRoutes(ctx));
 
   for (const [path, routes] of [
@@ -46,5 +58,14 @@ export function createApp(ctx: Commerce, clientKey: (c: Context) => string) {
     app.use(`${path}/*`, requireUser(ctx));
     app.route(path, routes);
   }
+
+  const mcp = createMcpEndpoint(ctx);
+  app.all("/mcp", (c) => {
+    // Stops a web page from reaching a local server through DNS rebinding.
+    const refused =
+      hostHeaderValidationResponse(c.req.raw, allowedHosts) ??
+      originValidationResponse(c.req.raw, allowedHosts);
+    return refused ?? mcp(c.req.raw);
+  });
   return app;
 }

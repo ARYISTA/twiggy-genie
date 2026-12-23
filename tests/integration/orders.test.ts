@@ -130,6 +130,15 @@ describe("tracking and cancelling", () => {
     t.advance(500);
     expect(await trackOrder(t.ctx, userId, placed.order_id)).toEqual(done);
   });
+  it("tracks the most recent order when no id is given", async () => {
+    const { userId } = await order();
+    t.advance(1);
+    await addToCart(t.ctx, userId, { dish_id: "D0005" });
+    const second = await placeOrder(t.ctx, userId, (await previewOrder(t.ctx, userId, {})).confirmation_id);
+    if (second.result !== "ORDER_PLACED") throw new Error("not placed");
+    expect((await trackOrder(t.ctx, userId)).order_id).toBe(second.order.order_id);
+    await expectError(trackOrder(t.ctx, await t.newUser()), "NOT_FOUND");
+  });
   it("records skipped statuses when nobody was watching", async () => {
     const { userId, order: placed } = await order();
     t.advance(300);

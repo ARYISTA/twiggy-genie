@@ -15,13 +15,13 @@ Three pieces share one set of server-side safety rules:
 | 0. Contract and assumptions                   | Done                        |
 | 1. Repository, database, migrations, seed, CI | Done                        |
 | 2. Commerce API                               | Done                        |
-| 3. MCP server and `/api/eval/token`           | Not started                 |
+| 3. MCP server and `/api/eval/token`           | Done                        |
 | 4. Genie agent                                | Not started                 |
 | 5. Web app and voice                          | Not started                 |
 | 6. Evaluations                                | Not started; no results yet |
 | 7. Release                                    | Not started                 |
 
-The REST API runs today. There is no MCP endpoint, agent or web page yet.
+The REST API and the MCP server run today. There is no agent or web page yet, and nothing is deployed.
 
 ## Setup
 
@@ -39,6 +39,38 @@ npm start             # http://127.0.0.1:3000
 ```
 
 See [docs/API.md](docs/API.md) for the endpoints and a complete order from the command line.
+
+## Get a test token
+
+Each call creates a new user with this profile and returns a token for `/mcp` and `/api`. No sign-up is needed.
+
+```bash
+curl -s http://127.0.0.1:3000/api/eval/token \
+  -d '{ "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 }'
+# {"token":"twg_..."}
+```
+
+`diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `city` is Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune.
+`budget` is optional. Tokens last 7 days.
+
+## Connect an AI assistant
+
+The endpoint is `http://127.0.0.1:3000/mcp` (Streamable HTTP). Send the token as `Authorization: Bearer <token>`.
+
+**Claude Code**
+
+```bash
+claude mcp add --transport http twiggy http://127.0.0.1:3000/mcp --header "Authorization: Bearer $TOKEN"
+```
+
+**MCP Inspector**
+
+```bash
+npx @modelcontextprotocol/inspector --cli http://127.0.0.1:3000/mcp --transport http \
+  --header "Authorization: Bearer $TOKEN" --method tools/list
+```
+
+Other clients, the eight tools and what has been tested are in [docs/MCP.md](docs/MCP.md).
 
 ## Commands
 
@@ -63,6 +95,7 @@ The competition dataset has no licence or redistribution terms, so this reposito
 ## Documents
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)
+- [MCP server](docs/MCP.md)
 - [REST API](docs/API.md)
 - [Competition contract](docs/CONTRACT.md)
 - [Assumptions](docs/ASSUMPTIONS.md)

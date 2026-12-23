@@ -3,7 +3,7 @@ import { type Commerce, getMenu, searchRestaurants } from "@twiggy/commerce";
 import { searchInputSchema } from "@twiggy/contracts";
 import type { ApiEnv } from "../middleware/auth.ts";
 
-const TEXT = new Set(["query", "cuisine"]);
+const TEXT = new Set(["query", "city", "cuisine"]);
 
 /** Query strings are text, so numbers, booleans and lists are converted before the shared schema checks them. */
 function parseSearch(params: Record<string, string | undefined>) {

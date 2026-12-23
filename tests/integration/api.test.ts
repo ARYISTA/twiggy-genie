@@ -18,7 +18,10 @@ let t: TestCommerce;
 let app: ReturnType<typeof createApp>;
 beforeAll(async () => {
   t = await createTestCommerce();
-  app = createApp(t.ctx, (c) => c.req.header("x-test-client") ?? "test");
+  app = createApp(t.ctx, {
+    clientKey: (c) => c.req.header("x-test-client") ?? "test",
+    allowedHosts: ["localhost"],
+  });
 });
 afterAll(() => t?.drop());
 
@@ -173,7 +176,7 @@ describe("refusals", () => {
   it("hides internal errors", async () => {
     const broken = createApp(
       { ...t.ctx, db: { execute: () => Promise.reject(new Error("secret host")) } as never },
-      () => "",
+      { clientKey: () => "", allowedHosts: [] },
     );
     const log = console.error;
     console.error = () => undefined;

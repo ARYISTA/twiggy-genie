@@ -13,8 +13,8 @@ Not trusted: restaurant and dish text, model output, tool arguments, and anythin
 | T6  | One user reads or uses another's data                       | Identity only from the token; composite foreign keys                                   | Done                                |
 | T7  | Dish breaks diet or allergies                               | Checked at add, preview and place; unknown means refused                               | Done                                |
 | T8  | Token theft                                                 | Only a SHA-256 hash is stored; expiry and revocation; never logged                     | Done                                |
-| T9  | Public eval endpoint is abused                              | Rate limit; new users only, never access to existing ones                              | Phase 3                             |
-| T10 | Cross-site requests or DNS rebinding                        | The API accepts only bearer tokens, never cookies; `/mcp` will check host and origin   | API done; MCP phase 3               |
+| T9  | Public eval endpoint is abused                              | 120 calls a minute per network address; new users only, never access to existing ones  | Done                                |
+| T10 | Cross-site requests or DNS rebinding                        | The API accepts only bearer tokens, never cookies; `/mcp` checks host and origin       | Done                                |
 | T11 | Runaway model cost                                          | Limits on steps, tokens, time and requests                                             | Phase 4                             |
 | T14 | Password guessing                                           | scrypt hashes; 20 attempts a minute per network address; same error for unknown emails | Done                                |
 | T12 | Secrets, dataset or restricted material published           | `npm run hygiene` in CI; dataset is never committed                                    | Done                                |

@@ -1,0 +1,195 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`tool list > keeps the published input and output schemas stable 1`] = `
+[
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "input": [
+      "query",
+      "city",
+      "cuisine",
+      "veg_only",
+      "max_price",
+      "min_rating",
+      "max_eta_minutes",
+      "min_spice",
+      "max_spice",
+      "exclude_allergens",
+      "limit",
+    ],
+    "name": "search_restaurants",
+    "output": [
+      "deliver_to",
+      "total",
+      "restaurants",
+      "blocked",
+    ],
+    "required": [],
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "input": [
+      "restaurant_id",
+    ],
+    "name": "get_menu",
+    "output": [
+      "restaurant",
+      "deliver_to",
+      "dishes",
+    ],
+    "required": [
+      "restaurant_id",
+    ],
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "input": [
+      "dish_id",
+      "quantity",
+      "mode",
+      "replace_cart",
+    ],
+    "name": "add_to_cart",
+    "output": [
+      "cart_id",
+      "version",
+      "restaurant",
+      "items",
+      "total",
+      "budget",
+      "eta",
+      "needs_additional_confirmation",
+      "problems",
+    ],
+    "required": [
+      "dish_id",
+    ],
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "input": [],
+    "name": "view_cart",
+    "output": [
+      "cart_id",
+      "version",
+      "restaurant",
+      "items",
+      "total",
+      "budget",
+      "eta",
+      "needs_additional_confirmation",
+      "problems",
+    ],
+    "required": [],
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "input": [
+      "address_id",
+      "max_total",
+    ],
+    "name": "preview_order",
+    "output": [
+      "confirmation_id",
+      "expires_at",
+      "restaurant",
+      "items",
+      "total",
+      "address",
+      "eta",
+      "needs_additional_confirmation",
+    ],
+    "required": [],
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "input": [
+      "confirmation_id",
+    ],
+    "name": "place_order",
+    "output": [
+      "result",
+      "order",
+      "message",
+      "preview",
+    ],
+    "required": [
+      "confirmation_id",
+    ],
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "input": [
+      "order_id",
+    ],
+    "name": "track_order",
+    "output": [
+      "order_id",
+      "status",
+      "restaurant",
+      "items",
+      "total",
+      "address",
+      "placed_at",
+      "estimated_delivery_at",
+      "can_cancel",
+      "history",
+    ],
+    "required": [],
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+    },
+    "input": [
+      "order_id",
+    ],
+    "name": "cancel_order",
+    "output": [
+      "order_id",
+      "status",
+      "restaurant",
+      "items",
+      "total",
+      "address",
+      "placed_at",
+      "estimated_delivery_at",
+      "can_cancel",
+      "history",
+    ],
+    "required": [
+      "order_id",
+    ],
+  },
+]
+`;

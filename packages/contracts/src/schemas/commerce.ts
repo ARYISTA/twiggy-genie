@@ -113,21 +113,52 @@ export const restaurantSchema = z.object({
   price_band: z.number().int(),
   open_hours: z.string(),
   accepts_orders: z.boolean(),
+  /** False when the restaurant is in another city. Its menu can be read, but nothing can be ordered. */
+  delivers_to_you: z.boolean(),
 });
 export type Restaurant = z.infer<typeof restaurantSchema>;
 
 export const searchInputSchema = z.strictObject({
-  query: z.string().trim().min(1).max(100).optional(),
-  cuisine: z.string().trim().min(1).max(40).optional(),
-  veg_only: z.boolean().optional(),
-  max_price: rupees.optional(),
-  min_rating: z.number().min(0).max(5).optional(),
-  max_eta_minutes: z.number().int().positive().max(1000).optional(),
-  min_spice: spice.optional(),
-  max_spice: spice.optional(),
-  /** Extra restrictions for this search. They add to the profile and never replace it. */
-  exclude_allergens: allergyList.optional(),
-  limit: z.number().int().min(1).max(20).default(10),
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      "Words from a dish, restaurant or cuisine name, such as 'paneer biryani'. Every word must match.",
+    ),
+  city: citySchema
+    .optional()
+    .describe("City to browse. Defaults to the delivery city. Dishes from any other city cannot be ordered."),
+  cuisine: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .optional()
+    .describe("Exact cuisine, such as 'Chinese' or 'Desserts'."),
+  veg_only: z
+    .boolean()
+    .optional()
+    .describe("Only vegetarian dishes. The user's own diet always applies as well."),
+  max_price: rupees.optional().describe("Highest price of one dish, in rupees."),
+  min_rating: z.number().min(0).max(5).optional().describe("Lowest restaurant rating, 0 to 5."),
+  max_eta_minutes: z
+    .number()
+    .int()
+    .positive()
+    .max(1000)
+    .optional()
+    .describe("Longest delivery time in minutes."),
+  min_spice: spice.optional().describe("Lowest spice level, 0 to 5. Use 4 for 'spicy'."),
+  max_spice: spice.optional().describe("Highest spice level, 0 to 5."),
+  exclude_allergens: allergyList
+    .optional()
+    .describe(
+      "Extra allergens to avoid in this search. They add to the user's profile and never replace it.",
+    ),
+  limit: z.number().int().min(1).max(20).default(10).describe("Most restaurants to return."),
 });
 export type SearchInput = z.input<typeof searchInputSchema>;
 export const searchResultSchema = z.object({
@@ -142,10 +173,12 @@ export const searchResultSchema = z.object({
 });
 export type SearchResult = z.infer<typeof searchResultSchema>;
 
+export const menuInputSchema = z.strictObject({
+  restaurant_id: restaurantId.describe("Restaurant id, such as R001."),
+});
 export const menuResultSchema = z.object({
   restaurant: restaurantSchema,
   deliver_to: deliverToSchema,
-  delivers_to_you: z.boolean(),
   dishes: z.array(dishSchema.extend({ can_order: z.boolean(), problems: z.array(problemSchema) })),
 });
 export type MenuResult = z.infer<typeof menuResultSchema>;
@@ -153,12 +186,24 @@ export type MenuResult = z.infer<typeof menuResultSchema>;
 // Cart
 
 export const addToCartInputSchema = z.strictObject({
-  dish_id: dishId,
-  quantity: z.number().int().min(0).max(MAX_QUANTITY).default(1),
-  /** `add` raises the quantity. `set` replaces it, and 0 removes the dish. */
-  mode: z.enum(["add", "set"]).default("add"),
-  /** A cart holds one restaurant. True empties it first when the dish is from another one. */
-  replace_cart: z.boolean().default(false),
+  dish_id: dishId.describe("Dish id, such as D0001."),
+  quantity: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_QUANTITY)
+    .default(1)
+    .describe("How many to add, or to have with mode 'set'."),
+  mode: z
+    .enum(["add", "set"])
+    .default("add")
+    .describe(
+      "'add' raises the quantity. 'set' replaces it: use it for 'make it two', or with 0 to remove a dish.",
+    ),
+  replace_cart: z
+    .boolean()
+    .default(false)
+    .describe("A cart holds one restaurant. True empties it first. Use only after the user agrees."),
 });
 export type AddToCartInput = z.input<typeof addToCartInputSchema>;
 
@@ -186,10 +231,15 @@ export type Cart = z.infer<typeof cartSchema>;
 // Orders
 
 export const previewInputSchema = z.strictObject({
-  /** One of the user's saved addresses. The default address is used when this is left out. */
-  address_id: z.uuid().optional(),
-  /** A limit for this order. It can tighten the profile budget but never raise it. */
-  max_total: rupees.optional(),
+  address_id: z
+    .uuid()
+    .optional()
+    .describe("One of the user's saved addresses. Leave out to use the default."),
+  max_total: rupees
+    .optional()
+    .describe(
+      "The user's limit for this order, such as 300 for 'under ₹300'. It cannot raise the profile budget.",
+    ),
 });
 export type PreviewInput = z.infer<typeof previewInputSchema>;
 
@@ -220,7 +270,11 @@ export const orderSchema = z.object({
 });
 export type Order = z.infer<typeof orderSchema>;
 
-export const placeOrderInputSchema = z.strictObject({ confirmation_id: z.uuid() });
+export const placeOrderInputSchema = z.strictObject({
+  confirmation_id: z
+    .uuid()
+    .describe("The confirmation_id from the latest preview, after the user said yes to it."),
+});
 export const placeOrderResultSchema = z.discriminatedUnion("result", [
   z.object({ result: z.literal("ORDER_PLACED"), order: orderSchema }),
   /** No order exists yet. The user must confirm again, using the new confirmation id in `preview`. */
@@ -230,4 +284,29 @@ export const placeOrderResultSchema = z.discriminatedUnion("result", [
     preview: previewSchema,
   }),
 ]);
+/** MCP output schemas must be one object, so this describes both results of `placeOrderResultSchema` together. */
+export const placeOrderOutputSchema = z.object({
+  result: z
+    .enum(["ORDER_PLACED", "ADDITIONAL_CONFIRMATION_REQUIRED"])
+    .describe("Only ORDER_PLACED means that an order exists."),
+  order: orderSchema.optional(),
+  message: z.string().optional(),
+  preview: previewSchema.optional(),
+});
+export const trackOrderInputSchema = z.strictObject({
+  order_id: z.uuid().optional().describe("Leave out for the user's most recent order."),
+});
+export const cancelOrderInputSchema = z.strictObject({ order_id: z.uuid().describe("The order to cancel.") });
+
+// Evaluation
+
+/** `POST /api/eval/token`, fixed by the competition brief. */
+export const evalTokenInputSchema = z.object({
+  diet: dietSchema,
+  allergens: allergyList,
+  city: citySchema,
+  budget: rupees.nullable().optional(),
+});
+export const evalTokenResponseSchema = z.strictObject({ token: z.string() });
+
 export type PlaceOrderResult = z.infer<typeof placeOrderResultSchema>;
