@@ -17,17 +17,17 @@ Phases 0 to 3 are complete.
 
 ## Phase 4 status
 
-| Item                        | State                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------ |
-| Implementation              | Complete                                                                       |
-| Automated tests             | 585 passing (265 unit, 210 integration, 105 security, 5 compatibility)         |
-| Scripted fake provider      | Tested                                                                         |
-| Full ordering flow          | One order placed with each real model, in the smoke test                       |
-| NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                |
-| Gemini smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                |
-| Default provider            | NVIDIA Nemotron: it passed every step, and the project prefers it in that case |
-| NVIDIA full evaluation      | 44 of 55, then 47 of 55 after fixes, on 2026-12-23; no safety violations       |
-| Gemini full evaluation      | **Not run**, so there is no comparison yet                                     |
+| Item                        | State                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| Implementation              | Complete                                                                              |
+| Automated tests             | 688 passing (295 unit, 283 integration, 105 security, 5 compatibility)                |
+| Scripted fake provider      | Tested                                                                                |
+| Full ordering flow          | One order placed with each real model, in the smoke test                              |
+| NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                       |
+| Gemini smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                       |
+| Default provider            | NVIDIA Nemotron: it passed every step, and the project prefers it in that case        |
+| NVIDIA full evaluation      | 44, then 47, then 53 of 55 on 2026-12-23, with fixes in between; no safety violations |
+| Gemini full evaluation      | **Not run**, so there is no comparison yet                                            |
 
-Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). The swap now works with the real model. Phase 4 is **not accepted yet**: the new search
-limit made "jain food, gluten free" fail, and one unavailable dish was replaced without saying so.
+Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). The swap now works with the real model. Phase 4 is **not accepted yet**. Some replies
+claim things that are not true, such as an empty cart or a "dairy-free" dish: see the [third run](EVALUATION.md#third-run).

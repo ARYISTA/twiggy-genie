@@ -10,16 +10,16 @@ Three pieces share one set of server-side safety rules:
 
 ## Status
 
-| Phase                                         | State                                                                                                                           |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 0. Contract and assumptions                   | Done                                                                                                                            |
-| 1. Repository, database, migrations, seed, CI | Done                                                                                                                            |
-| 2. Commerce API                               | Done                                                                                                                            |
-| 3. MCP server and `/api/eval/token`           | Done                                                                                                                            |
-| 4. Genie agent                                | Implementation complete; not accepted yet; open problems are in [the evaluation](docs/EVALUATION.md#second-run-after-the-fixes) |
-| 5. Web app and voice                          | Not started                                                                                                                     |
-| 6. Evaluations                                | Started: NVIDIA passed 47 of 55 cases, with no safety violations                                                                |
-| 7. Release                                    | Not started                                                                                                                     |
+| Phase                                         | State                                                                                                          |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 0. Contract and assumptions                   | Done                                                                                                           |
+| 1. Repository, database, migrations, seed, CI | Done                                                                                                           |
+| 2. Commerce API                               | Done                                                                                                           |
+| 3. MCP server and `/api/eval/token`           | Done                                                                                                           |
+| 4. Genie agent                                | Implementation complete; not accepted yet; open problems are in [the evaluation](docs/EVALUATION.md#third-run) |
+| 5. Web app and voice                          | Not started                                                                                                    |
+| 6. Evaluations                                | Started: NVIDIA passed 53 of 55 cases, with no safety violations                                               |
+| 7. Release                                    | Not started                                                                                                    |
 
 The REST API and the MCP server run today. Genie answers over the API once you add a model key. There is no web page yet, and nothing is deployed.
 
