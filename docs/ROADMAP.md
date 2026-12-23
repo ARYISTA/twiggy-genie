@@ -20,7 +20,7 @@ Phases 0 to 3 are complete.
 | Item                        | State                                                                                 |
 | --------------------------- | ------------------------------------------------------------------------------------- |
 | Implementation              | Complete                                                                              |
-| Automated tests             | 688 passing (295 unit, 283 integration, 105 security, 5 compatibility)                |
+| Automated tests             | 778 passing (361 unit, 307 integration, 105 security, 5 compatibility)                |
 | Scripted fake provider      | Tested                                                                                |
 | Full ordering flow          | One order placed with each real model, in the smoke test                              |
 | NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                       |
@@ -29,5 +29,7 @@ Phases 0 to 3 are complete.
 | NVIDIA full evaluation      | 44, then 47, then 53 of 55 on 2026-12-23, with fixes in between; no safety violations |
 | Gemini full evaluation      | **Not run**, so there is no comparison yet                                            |
 
-Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). The swap now works with the real model. Phase 4 is **not accepted yet**. Some replies
-claim things that are not true, such as an empty cart or a "dairy-free" dish: see the [third run](EVALUATION.md#third-run).
+Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). The swap now works with the real model. Phase 4 is **not accepted yet**. In the third
+run some replies claimed things that were not true, such as an empty cart or a "dairy-free" dish. Code now
+[checks replies](GENIE.md#checking-what-the-model-says), which is tested with a scripted model but not yet measured with
+a real one.

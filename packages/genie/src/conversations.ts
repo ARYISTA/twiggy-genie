@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { GenieEvent, TraceEntry } from "@twiggy/contracts";
-import { type Commerce, CommerceError, getProfile, schema } from "@twiggy/commerce";
+import { clearCart, type Commerce, CommerceError, getProfile, schema } from "@twiggy/commerce";
 import { type AgentLimits, DEFAULT_LIMITS, runTurn, type TurnResult } from "./agent.ts";
 import type { LlmProvider, Message } from "./llm/types.ts";
 import { type McpFetch, openTools } from "./tools.ts";
@@ -115,6 +115,7 @@ export async function sendMessage(
           limits,
           now: ctx.now(),
           emit,
+          clearCart: () => clearCart(ctx, userId),
         });
       } finally {
         await tools.close();

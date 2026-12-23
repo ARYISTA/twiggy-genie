@@ -1,7 +1,9 @@
 import {
   type Cart,
+  type Dish,
   type GenieEvent,
   type MenuResult,
+  type Order,
   otherRestaurantSchema,
   type Preview,
   type SearchResult,
@@ -23,11 +25,32 @@ import {
   statesQuantity,
   wantsJain,
   wantsSpicy,
+  wantsProfileChange,
   wantsToCancel,
+  wantsToClearCart,
   wantsToOrder,
   wantsToRemove,
   wantsToSwap,
 } from "./language.ts";
+import {
+  ALLERGEN_NOTE,
+  cannotVerify,
+  checkAllergens,
+  dishesIn,
+  listOf,
+  mentionsAllergy,
+  NUTS_NOTE,
+  otherNut,
+} from "./allergens.ts";
+import {
+  claimsAdded,
+  claimsEmptyCart,
+  claimsOrderCancelled,
+  claimsOrderPlaced,
+  claimsProfileChange,
+  claimsRemoved,
+  sentencesOf,
+} from "./claims.ts";
 import { Lookups, plainName, SPICY } from "./lookups.ts";
 import {
   type AssistantMessage,
@@ -55,6 +78,8 @@ export type Turn = {
   /** The time by the server's clock. */
   now?: Date;
   emit?: (event: GenieEvent) => void;
+  /** Empties the user's cart in one step, through the commerce service. MCP has no tool for it. */
+  clearCart?: () => Promise<Cart>;
 };
 type Outcome = Extract<GenieEvent, { type: "done" }>["outcome"];
 export type TurnResult = {
@@ -70,6 +95,8 @@ export type TurnResult = {
 
 const SEARCH_LIMIT = 5;
 const REPLACEMENT_MINUTES = 10;
+/** Dishes whose allergens are remembered between messages. */
+const MAX_SEEN = 40;
 const LOOKUP_TOOLS = ["search_restaurants", "get_menu"];
 /** Arguments of `add_to_cart` that only code may set. The model is not told about them. */
 const CODE_ONLY = ["replace_cart", "expected_cart", "max_total"];
@@ -127,7 +154,9 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     spendingLimit: spendingLimit(text) ?? turn.state.spendingLimit,
     avoid: [...new Set([...turn.state.avoid, ...foodsToAvoid(text)])],
     offered: [],
+    seen: turn.state.seen ?? [],
   };
+  const allergies = [...new Set([...turn.profile.allergens, ...state.avoid])];
   const lookups = new Lookups(text);
   const offeredBefore = turn.state.offered;
   const messages: Message[] = [{ role: "user", text }];
@@ -148,7 +177,22 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     const named = [...lookups.dishes.values()].map((d) => plainName(d.name)).filter((n) => said.includes(n));
     // After "Is it spicy?" the earlier offer still stands. After a failure there is no offer.
     state.offered = named.length || outcome !== "replied" ? [...new Set(named)] : (offeredBefore ?? []);
+    state.seen = dishesIn(reply, knownDishes())
+      .concat(state.seen ?? [])
+      .filter((d, i, list) => list.findIndex((x) => x.name === d.name) === i)
+      .slice(0, MAX_SEEN)
+      .map((d) => ({ name: d.name, allergens: [...d.allergens] }));
+    // Only now, because a promise that is shown first and corrected later may already have been believed.
+    emit({ type: "text", delta: reply });
     return { outcome, reply, state, messages, trace, calls, failure };
+  };
+  /** One entry for each name, with every allergen that any dish of that name lists. */
+  const knownDishes = () => {
+    const byName = new Map<string, Set<Dish["allergens"][number]>>();
+    for (const d of [...lookups.listed.values(), ...(state.seen ?? [])]) {
+      byName.set(d.name, new Set([...(byName.get(d.name) ?? []), ...d.allergens]));
+    }
+    return [...byName].map(([name, allergens]) => ({ name, allergens: [...allergens] }));
   };
   const callTool = async (tool: string, args: Record<string, unknown>) => {
     const shown = withoutConfirmationIds(args);
@@ -165,10 +209,131 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   };
   const awaitYes = (preview: Preview, final: boolean, before = "") => {
     state.pending = { confirmationId: preview.confirmation_id, total: preview.total };
+    const notes = allergyNotes(preview.items.map((i) => i.name).join("\n"), before, allergies.length > 0);
     const text = (withAddress: boolean) =>
-      [before.trim(), previewText(preview, final, withAddress)].filter(Boolean).join("\n\n");
+      [before.trim(), previewText(preview, final, withAddress), ...notes].filter(Boolean).join("\n\n");
     // The street address is for the user only. It is not sent to the model's provider.
     return finish("awaiting_confirmation", text(true), { remember: text(false) });
+  };
+
+  /**
+   * What the user must know about allergens before choosing or ordering. `dishes` is a text that names dishes, and
+   * nothing that `written` already says is repeated.
+   */
+  function allergyNotes(dishes: string, written: string, needed = false): string[] {
+    const named = dishesIn(dishes, knownDishes());
+    const concerned = needed || (allergies.length > 0 && named.length > 0);
+    const notes = [
+      concerned || lookups.unmet ? cannotVerify(allergies) : null,
+      otherNut(allergies, named),
+      concerned ? ALLERGEN_NOTE : null,
+    ];
+    return notes.filter((n) => n !== null).filter((n) => !written.includes(n));
+  }
+
+  // A lower price limit needs no profile change: Genie applies it in this chat.
+  const asksForProfile =
+    wantsProfileChange(text) &&
+    (allergies.length > 0 || turn.profile.diet !== "nonveg" || turn.profile.budget !== null) &&
+    !(spendingLimit(text) !== null && spendingLimit(text)! <= (turn.profile.budget ?? Infinity));
+  const profileNote = () => {
+    const kept = [
+      ...(turn.profile.diet === "nonveg" ? [] : [`your ${turn.profile.diet} diet`]),
+      ...(allergies.length ? [`your allergies (${listOf(allergies)})`] : []),
+      ...(turn.profile.budget === null ? [] : [`your budget of ${rupees(turn.profile.budget)}`]),
+    ];
+    return `I cannot change your diet, allergies or budget in this chat, and nothing in your profile was changed. You can change them in your profile settings.${kept.length ? ` Until then I keep to ${kept.join(", ")}.` : ""}`;
+  };
+
+  const cartNow = async (hint: boolean): Promise<string> => {
+    const viewed = await callTool("view_cart", {});
+    if (!viewed.ok) return "I could not check your cart just now.";
+    const { items, restaurant } = viewed.result as unknown as Cart;
+    if (!items.length || !restaurant) return "Your cart is empty.";
+    const list = items.map((i) => `${i.quantity} × ${i.name}`).join(", ");
+    return `Your cart still has ${list} from ${restaurant.name}.${hint ? ' To empty it, say "clear my cart".' : ""}`;
+  };
+  const latestOrder = async (): Promise<Order | null | undefined> => {
+    const seen = trace.findLast((t) => t.ok && ["track_order", "cancel_order"].includes(t.tool));
+    if (seen) return seen.result as Order;
+    const found = await callTool("track_order", {});
+    return found.ok
+      ? (found.result as unknown as Order)
+      : found.error.code === "NOT_FOUND"
+        ? null
+        : undefined;
+  };
+  /** Whether a tool really did this in this message. A removal that still waits does not count. */
+  const did = (what: "added" | "removed") =>
+    trace.some((t) => {
+      if (!t.ok) return false;
+      if (t.tool === "clear_cart") return what === "removed";
+      if (t.tool !== "add_to_cart" || (isObject(t.result) && "will_be_removed" in t.result)) return false;
+      const args = t.arguments as Record<string, unknown>;
+      return what === "added" ? args.quantity !== 0 : args.quantity === 0 || "replaces_dish_id" in args;
+    });
+
+  /**
+   * Checks what the model says against the server's data before the user sees it. A false sentence is taken out and
+   * code adds what is true.
+   */
+  async function truthful(written: string): Promise<string> {
+    const said = written.trim();
+    if (sentencesOf(said).some(claimsProfileChange)) {
+      const more = lookups.reasons.length
+        ? lookups.explain(withChatAllergies())
+        : "Would you like something that fits your profile?";
+      return [profileNote(), more, ...allergyNotes(more, more)].join("\n\n");
+    }
+    // Looked at before the checks below, which track the order themselves.
+    const tracked = trace.some((t) => t.ok && t.tool === "track_order");
+    const facts: string[] = [];
+    const kept: string[] = [];
+    for (const sentence of sentencesOf(said)) {
+      let fact: string | null = null;
+      if (claimsEmptyCart(sentence)) {
+        const now = await cartNow(true);
+        if (now !== "Your cart is empty.") fact = now;
+      } else if ((claimsAdded(sentence) && !did("added")) || (claimsRemoved(sentence) && !did("removed"))) {
+        fact = await cartNow(false);
+      } else if (claimsOrderCancelled(sentence) || claimsOrderPlaced(sentence)) {
+        const order = await latestOrder();
+        if (order === undefined) fact = "I could not check your orders just now.";
+        else if (order === null) fact = "No order has been placed.";
+        else if (claimsOrderCancelled(sentence) !== (order.status === "CANCELLED")) {
+          fact = `Your latest order, from ${order.restaurant.name}, has the status ${order.status}.`;
+        } else if (claimsOrderPlaced(sentence) && !tracked) {
+          fact = "No new order has been placed.";
+        }
+      }
+      if (fact === null) kept.push(sentence);
+      else {
+        if (sentence.includes("\n")) kept.push("\n");
+        if (!facts.includes(fact)) facts.push(fact);
+      }
+    }
+    const checked = checkAllergens(kept.join(""), knownDishes(), offeredDishes(), allergies);
+    const askedForProfile = asksForProfile && !/\bsettings?\b/i.test(checked.text);
+    const body = [
+      ...(askedForProfile ? [profileNote()] : []),
+      checked.text,
+      ...(checked.corrections.length ? [`Please note: ${checked.corrections.join("; ")}.`] : []),
+      ...(checked.confusedNuts ? [NUTS_NOTE] : []),
+      ...facts,
+    ].filter(Boolean);
+    const reply = body.join("\n\n");
+    if (lookups.unmet && allergies.length && !mentionsAllergy(reply, allergies)) {
+      body.push(
+        `I also keep to your allergies (${listOf(allergies)}): I never suggest a dish that lists them.`,
+      );
+    }
+    const notes = allergyNotes(reply, reply, checked.changed);
+    return [...body, ...notes.filter((n) => !(checked.confusedNuts && n === NUTS_NOTE))].join("\n\n");
+  }
+  /** The dishes that "it" can mean: those of Genie's last reply. */
+  const offeredDishes = () => {
+    const names = new Set(offeredBefore ?? []);
+    return knownDishes().filter((d) => names.has(d.name));
   };
 
   /** The user's limits, applied to every call whatever the model asked for. */
@@ -247,6 +412,36 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     return previewed.ok
       ? awaitYes(previewed.result as unknown as Preview, false, "I replaced your cart.")
       : finish("replied", `I replaced your cart, but it cannot be ordered yet. ${previewed.error.message}`);
+  }
+
+  if (wantsToClearCart(text)) {
+    const before = await tools.call("view_cart", {});
+    if (before.ok && !(before.result as unknown as Cart).items.length) {
+      return finish("replied", "Your cart is already empty.");
+    }
+    const started = performance.now();
+    let cleared: ToolOutcome;
+    emit({ type: "tool_call", tool: "clear_cart", arguments: {} });
+    try {
+      if (!turn.clearCart) throw new Error("Clearing the cart is not supported here.");
+      const result = (await turn.clearCart()) as unknown as Record<string, unknown>;
+      cleared = { ok: true, result, ms: Math.round(performance.now() - started) };
+    } catch (error) {
+      // The cause can hold database details, so only the log gets it.
+      console.error("Clearing the cart failed:", error);
+      const failed = { code: "UNKNOWN" as const, message: "The cart could not be cleared." };
+      cleared = { ok: false, error: failed, ms: Math.round(performance.now() - started) };
+    }
+    record("clear_cart", {}, cleared);
+    if (cleared.ok && !(cleared.result as unknown as Cart).items.length) {
+      return finish(
+        "replied",
+        "I cleared your cart. It is now empty, and nothing was ordered. What would you like next?",
+      );
+    }
+    // The cart is read again, because a lost answer does not show whether it was cleared.
+    const now = await cartNow(false);
+    return finish("replied", now === "Your cart is empty." ? now : `I could not clear your cart. ${now}`);
   }
 
   // Requests that no search can answer get their question straight away. An answer to Genie's own question does not.
@@ -495,6 +690,11 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     diet: turn.profile.diet,
     allergens: [...new Set([...turn.profile.allergens, ...state.avoid])],
   });
+  const explained = () => {
+    const reply = lookups.explain(withChatAllergies());
+    const asked = asksForProfile ? [profileNote()] : [];
+    return [...asked, reply, ...allergyNotes(reply, reply)].join("\n\n");
+  };
   /** A changed cart is always shown, also when the model forgot to. */
   const showCart = async (before: string) => {
     const previewed = await callTool("preview_order", limited("preview_order", {}));
@@ -509,7 +709,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   const signal = AbortSignal.timeout(limits.turnTimeoutMs);
   try {
     for (let step = 0; step < limits.maxSteps; step++) {
-      const answer = await askModel(turn.provider, emit, {
+      const answer = await askModel(turn.provider, {
         system: systemPrompt(turn.profile, state, [
           ...notes,
           ...(lookups.closed
@@ -534,19 +734,24 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       }
       // It still wants to search after being stopped, so code answers instead.
       if (lookups.closed && message.toolCalls.some((c) => LOOKUP_TOOLS.includes(c.name))) {
-        return swapped ? await showCart("") : finish("replied", lookups.explain(withChatAllergies()));
+        return swapped ? await showCart("") : finish("replied", explained());
       }
       messages.push(message);
       if (!message.toolCalls.length) {
-        if (swapped) return await showCart(message.text.trim());
+        if (swapped) return await showCart(await truthful(message.text));
         if (leaving && recentlyAsked.some(wantsToSwap)) {
-          return finish("replied", `${message.text.trim()}\n\nYour cart has not changed.`);
+          return finish("replied", `${await truthful(message.text)}\n\nYour cart has not changed.`);
         }
         const removed = leaving && (await callTool("add_to_cart", leaving));
         const empty = removed?.ok && !(removed.result as unknown as Cart).items.length;
         const note = lookups.farNote(message.text);
-        const reply = [message.text.trim(), ...(note ? [note] : [])].join("\n\n");
-        return finish("replied", empty ? `${reply}\n\nYour cart is now empty.` : reply);
+        const reply = await truthful(message.text);
+        const more = [
+          ...(note ? [note] : []),
+          ...(empty && !claimsEmptyCart(reply) ? ["Your cart is now empty."] : []),
+          ...(removed && !removed.ok ? ["I could not remove the dish.", await cartNow(false)] : []),
+        ];
+        return finish("replied", [reply, ...more.filter((m) => !reply.includes(m))].join("\n\n"));
       }
 
       let preview: Preview | null = null;
@@ -574,7 +779,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
               : outcome.error,
         });
       }
-      if (preview) return awaitYes(preview, false, message.text);
+      if (preview) return awaitYes(preview, false, message.text.trim() && (await truthful(message.text)));
       // The model's own words are left out: only code may describe what the user agrees to.
       if (replace) return askToReplace(replace.args, replace.details);
     }
@@ -587,18 +792,16 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       { failure: error },
     );
   }
-  return swapped ? showCart("") : finish("step_limit", lookups.explain(withChatAllergies()));
+  return swapped ? showCart("") : finish("step_limit", explained());
 }
 
 async function askModel(
   provider: LlmProvider,
-  emit: (event: GenieEvent) => void,
   request: Parameters<LlmProvider["stream"]>[0],
 ): Promise<{ message: AssistantMessage; stop: string; report: CallReport }> {
   for await (const event of provider.stream(request)) {
-    if (event.type === "text") emit(event);
-    else if (event.type === "restart") emit({ type: "restart" });
-    else return event;
+    // Text is not streamed to the user, because its claims must be checked first.
+    if (event.type === "finish") return event;
   }
   throw new LlmError(provider.name, "bad_response", "The answer ended without a result.");
 }

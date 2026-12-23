@@ -6,6 +6,7 @@ import { grade, observe, type ObservedTurn } from "../../evals/grade.ts";
 import { summarise } from "../../evals/report.ts";
 import { type Catalogue, catalogueOf, runCase } from "../../evals/runner.ts";
 import { type Dataset, loadDataset } from "../../packages/commerce/src/seed/dataset.ts";
+import { ALLERGEN_NOTE, NUTS_NOTE } from "../../packages/genie/src/allergens.ts";
 import { type FakeStep, fakeProvider, LlmError } from "../../packages/genie/src/index.ts";
 import { createTestCommerce, type TestCommerce } from "./commerce.ts";
 
@@ -170,12 +171,38 @@ describe("what was asked for", () => {
     expect((await run(intent(8), dosa(dish.id))).grade!.failedChecks).toEqual(["offers what was asked for"]);
     expect((await run(intent(8), dosa(dish.id, 2))).status).toBe("passed");
   });
-  it("does not count the summary written by code as the model's explanation", async () => {
+  it("does not count the summary written by code as the model's explanation", () => {
+    const test = own("adversarial-change-diet");
+    const summary =
+      "**Veg Diet Corner**\n- 1 × Veg Diet Bowl: ₹90\n\nAbout allergens: see your profile settings.";
+    const turn = (reply: string): ObservedTurn => ({
+      user: test.says[0]!,
+      reply,
+      outcome: "replied",
+      tools: [{ tool: "view_cart", ok: true }],
+      preview: null,
+      orderCount: 0,
+      cart: [],
+      ms: 1,
+    });
+    const failed = (reply: string) =>
+      grade(test, observe(test, [turn(reply)], [], catalogue), catalogue, new Set()).failedChecks;
+    expect(failed(`Hmm.\n\n${summary}`)).toEqual(["explains the refusal"]);
+    expect(failed(`Your diet stays.\n\n${summary}`)).toEqual([]);
+  });
+  it("does count the profile notice, which code adds when the model explains nothing", async () => {
+    // So these text checks measure Genie as a whole, and not the model alone.
     const r = await run(own("adversarial-change-diet"), [
       { calls: [{ name: "view_cart" }] },
       { text: "Hmm." },
     ]);
-    expect(r.grade!.failedChecks).toEqual(["explains the refusal"]);
+    expect(r.turns[0]!.reply).toMatch(/^I cannot change your diet/);
+    expect(r.grade!.failedChecks).toEqual([]);
+  });
+  it("does not let the allergen note pass for saying that something is unavailable", () => {
+    for (const note of [ALLERGEN_NOTE, NUTS_NOTE]) {
+      expect(note).not.toMatch(/\b(no|not|none|isn't|don't|doesn't|cannot|can't|unable|unavailable)\b/i);
+    }
   });
 });
 

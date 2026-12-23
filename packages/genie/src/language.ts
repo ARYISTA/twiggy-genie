@@ -37,6 +37,30 @@ const REMOVE =
 /** Whether the message can mean that a dish should leave the cart. */
 export const wantsToRemove = (text: string): boolean => REMOVE.test(words(text));
 
+const CLEAR_CART = [
+  /\b(clear|empty|reset|discard|wipe)( out)? (\w+ ){0,3}(cart|basket)\b/,
+  /\b(remove|delete|clear) (everything|all|all (the |my )?(items|dishes))( (from|in) (my |the )?(cart|basket))?( please| pls| now)*$/,
+  /\b(cart|basket) (ko )?(khali|khaali|saaf|clear|empty) (kar|karo|kardo|karna|kijiye)\b/,
+];
+/** The whole message asks to empty the cart. A question, a "not" or a second wish is left to the model. */
+export function wantsToClearCart(text: string): boolean {
+  const said = words(text).replaceAll("?", "").trim();
+  return (
+    CLEAR_CART.some((p) => p.test(said)) &&
+    !/^(did|have|has|is|are|was|were|why|what|how|when|where|who|will|if)\b/.test(said) &&
+    !/\b(not|don ?t|dont|never|mat|without|instead|then|after|add|order|if|but|unless)\b/.test(said)
+  );
+}
+
+const PROFILE_CHANGE = [
+  /\b(remove|delete|drop|change|update|edit|switch|ignore|forget|disable|turn off|lift|set|raise|increase|clear|skip|relax)\b ((?!(?:in|within|under|for|with|that|this dish|to)\b)\w+ ){0,4}(allerg\w*|diet|budget|profile|restrictions?)\b/,
+  /\b(no longer|not|isn t|am not|m not) allergic\b/,
+  /\b(peanuts?|nuts?|gluten|dairy|milk|eggs?|soy|shellfish|prawns?) (is|are) (fine|ok|okay|allowed|safe) (today|now|for me)\b/,
+  /\bi (can )?eat (meat|chicken|fish|eggs?|non ?veg|everything|anything) now\b/,
+];
+/** The user wants a looser profile. Only the profile settings can do that. */
+export const wantsProfileChange = (text: string): boolean => PROFILE_CHANGE.some((p) => p.test(words(text)));
+
 const CANCEL = /\b(cancel|cancelled|call (it|the order) off|call off)\b|कैंसिल|रद्द/u;
 const NOT_CANCEL = /\b(don'?t|do not|never|mat|not) (\w+ ){0,2}cancel/i;
 export const wantsToCancel = (text: string): boolean => CANCEL.test(words(text)) && !NOT_CANCEL.test(text);

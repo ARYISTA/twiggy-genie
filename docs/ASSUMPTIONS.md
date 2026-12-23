@@ -87,4 +87,7 @@ The sources do not cover these. Each can be changed in one place.
 | G7  | Genie removes the last dish of a cart only when the user's message asks for a removal or swap                                                                                        |
 | G8  | "Spicy" means spice level 3 or more in chat, and 4 or more as a word in a search                                                                                                     |
 | G9  | A swap replaces the whole line of the old dish and keeps its quantity unless the message has a number                                                                                |
+| G10 | The dataset lists allergens that are present. A missing one is treated as unknown, so Genie says "not listed" and never "free of". Cross-contamination is not in the data            |
+| G11 | Peanut and tree nut are separate, as in the dataset. An allergy to one does not block the other, but Genie points it out                                                             |
+| G12 | "Clear my cart" empties the cart without a second question, because it can be filled again and orders nothing                                                                        |
 | G5  | `gemini-2.5-flash` was replaced: Google's documentation says it has been routed to `gemini-3.5-flash-lite` since 2026-12-01, so that name is the default                             |

@@ -13,6 +13,8 @@ Genie turns chat messages into calls to Twiggy's MCP tools. It runs on the serve
 | The confirmation id                                     | Code; the model never sees it           |
 | Items and total in a preview                            | Code, from the server's preview         |
 | Limits said in chat ("under 300", "allergic to soy")    | Code; they can only make rules stricter |
+| Emptying the whole cart                                 | Code, when the user asks for it         |
+| Whether a claim in a reply is true                      | Code, from the server's data            |
 
 `place_order` is not offered to the model. After a preview, a message such as "yes" makes the server call it once through
 MCP, without asking a model. "Yes, but make it two" is not consent: it changes the cart and leads to a new preview.
@@ -62,6 +64,32 @@ quantity unless the user gives one, leaves other dishes alone, and undoes everyt
 When the user asks for a swap and the model only adds the new dish, code finds the old one. If that is not clear, the
 user is asked. A swapped cart is always shown as a preview. From another restaurant, the question above comes first.
 
+## Checking what the model says
+
+The rules above protect orders, but a model can still say something false. So its text is held back, checked, and sent as
+one `text` event. A false sentence is taken out and code adds what is true.
+
+| The model says                         | What code does                                                                                           |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| The cart is empty                      | Reads the cart. If it has dishes, the reply lists them                                                   |
+| Something was added or removed         | Needs a successful tool result in this message. Otherwise the reply shows the real cart                  |
+| An order was placed or cancelled       | Compares it with the latest order                                                                        |
+| It changed the profile, or offers to   | Replaces the reply: only the profile settings (`PATCH /api/profile`) can do that, and the allergies stay |
+| A dish is "gluten-free" or "safe"      | Rewrites it to what the menu lists, "lists no gluten", or "gluten not checked" if the dish is unknown    |
+| A dish lacks an allergen that it lists | Removes the sentence and names the listed allergens                                                      |
+| Peanuts are tree nuts                  | Removes that part. The two are separate allergens in the data, in the profile and in the filters         |
+
+Code also adds:
+
+- a note, for users with allergies, that an unlisted allergen may still be present and that cross-contamination is not
+  reported;
+- that no dish can be verified, when the user's allergy is one that restaurants do not report, such as sesame;
+- the user's allergies, when nothing suitable was found and the reply does not name them;
+- where to change the profile, when the user asks for that.
+
+"Clear my cart" is done by code through the commerce service, without a model and without a new MCP tool. The trace shows
+it as `clear_cart`. If it fails, Genie says so and shows what the cart still holds.
+
 ## Try it
 
 ```bash
@@ -79,13 +107,13 @@ curl -sN -H "$AUTH" $API/genie/conversations/$CHAT/messages -d '{ "text": "yes" 
 Each `data:` line is one JSON object, defined in
 [`packages/contracts/src/schemas/genie.ts`](../packages/contracts/src/schemas/genie.ts).
 
-| Type                       | Meaning                                                              |
-| -------------------------- | -------------------------------------------------------------------- |
-| `text`                     | More of the reply                                                    |
-| `restart`                  | Drop the text since the last tool call; the model is answering again |
-| `tool_call`, `tool_result` | The visible trace                                                    |
-| `done`                     | The complete reply, the outcome, tokens and time                     |
-| `error`                    | The message could not be answered                                    |
+| Type                       | Meaning                                                    |
+| -------------------------- | ---------------------------------------------------------- |
+| `text`                     | The checked reply, in one piece                            |
+| `restart`                  | Not sent at present, because unchecked text is never shown |
+| `tool_call`, `tool_result` | The visible trace                                          |
+| `done`                     | The complete reply, the outcome, tokens and time           |
+| `error`                    | The message could not be answered                          |
 
 ## Model providers
 
@@ -112,5 +140,8 @@ Add a provider by writing one adapter for `LlmProvider` in `packages/genie/src/l
 ## Limits of this version
 
 - Consent phrases are a fixed list. An unusual yes leads to a new preview, never to an order.
-- The model may still word something badly, such as claiming more than it did. The trace and the preview come from code.
+- Claims are found with patterns for English and some Hinglish. Unusual wording, or Hindi script, can slip through. So can
+  a wrong detail, such as a wrong quantity in a sentence about a dish that was really added. The trace, the preview and
+  the allergen note come from code.
+- The reply appears at once and not word by word, because it is checked first.
 - Request limits are counted in memory, so they start again when the server restarts.

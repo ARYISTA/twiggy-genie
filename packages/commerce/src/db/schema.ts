@@ -17,7 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { DIETS, KNOWN_ALLERGENS, ORDER_STATUSES } from "@twiggy/contracts";
+import { DIETS, KNOWN_ALLERGENS, type KnownAllergen, ORDER_STATUSES } from "@twiggy/contracts";
 
 export const dietEnum = pgEnum("diet", DIETS);
 export const allergenEnum = pgEnum("allergen", KNOWN_ALLERGENS);
@@ -331,6 +331,8 @@ export type ConversationState = {
   avoid: string[];
   /** Names of the dishes in Genie's last offer, for "the first one". Missing in older conversations. */
   offered?: string[];
+  /** Allergens that the menu lists for dishes named lately, to check "Yes, it has no gluten". */
+  seen?: { name: string; allergens: KnownAllergen[] }[];
 };
 
 export const conversations = pgTable(

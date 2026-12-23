@@ -1,4 +1,5 @@
 import type { Dish, MenuResult, Restaurant, SearchResult } from "@twiggy/contracts";
+import type { ListedAllergens } from "./allergens.ts";
 import {
   containsWords,
   hasSeveralWishes,
@@ -16,6 +17,7 @@ export type DishFacts = {
   price: number;
   spice: number;
   jain: boolean;
+  allergens: Dish["allergens"];
   minutes: number | null;
   restaurant: { id: string; name: string; cuisine: string };
 };
@@ -25,6 +27,7 @@ const toFacts = (d: Dish, r: DishFacts["restaurant"]): DishFacts => ({
   price: d.price,
   spice: d.spice_level,
   jain: d.jain_friendly && d.veg_type === "veg",
+  allergens: d.allergens,
   minutes: d.eta?.minutes ?? null,
   restaurant: { id: r.id, name: r.name, cuisine: r.cuisine },
 });
@@ -58,12 +61,19 @@ export class Lookups {
   };
   /** The closest dishes to what the user asked for, when that is not available. */
   #alternatives: DishFacts[] = [];
+  /** Allergens of every dish that a lookup showed, also of dishes this user cannot order. */
+  readonly listed = new Map<string, ListedAllergens>();
   readonly #text: string;
   #count = 0;
   #fruitless = 0;
 
   constructor(text: string) {
     this.#text = text;
+  }
+
+  /** The user's wish was looked up and nothing that can be ordered was found. */
+  get unmet() {
+    return this.#wanted.some((w) => !w.found) || (this.reasons.length > 0 && !this.dishes.size);
   }
 
   /** No more lookups for this message. The model must act on what it has, or answer. */
@@ -112,11 +122,16 @@ export class Lookups {
       const others = result.no_match?.alternatives ?? [];
       if (others.length) this.#alternatives = others.map((d) => toFacts(d, d.restaurant));
     }
+    this.#list(result.no_match?.alternatives ?? []);
     for (const d of result.no_match?.alternatives ?? []) this.#add(d, d.restaurant);
     this.learn(result);
   }
+  #list(dishes: readonly Dish[]) {
+    for (const d of dishes) this.listed.set(d.id, { name: plainName(d.name), allergens: d.allergens });
+  }
   learn(result: SearchResult) {
     for (const r of result.restaurants) {
+      this.#list(r.dishes);
       if (r.delivers_to_you) for (const d of r.dishes) this.#add(d, r);
       else this.#addFar(r, r.dishes, result.deliver_to.city);
     }
@@ -126,6 +141,7 @@ export class Lookups {
     this.learnMenu(result);
   }
   learnMenu(result: MenuResult) {
+    this.#list(result.dishes);
     if (!result.restaurant.delivers_to_you) {
       return this.#addFar(result.restaurant, result.dishes, result.deliver_to.city);
     }
