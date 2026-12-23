@@ -1,6 +1,6 @@
 # Architecture
 
-Only the data layer exists today. Parts marked _planned_ describe the agreed design.
+The commerce engine and REST API exist today. Parts marked _planned_ describe the agreed design.
 
 ```text
 External assistants ──┐
@@ -22,28 +22,32 @@ Web app and API clients ───────────────► /api/* 
 
 ## Modules
 
-| Path                 | Role                                            | State                          |
-| -------------------- | ----------------------------------------------- | ------------------------------ |
-| `packages/contracts` | Shared Zod schemas                              | Dataset and profile types done |
-| `packages/commerce`  | Database, seed, availability                    | Done                           |
-| `packages/commerce`  | Search, policy, cart, quotes, orders, simulator | _Planned, phase 2_             |
-| `apps/server`        | Hono: `/api`, `/mcp`, `/genie`                  | _Planned, phases 2 to 4_       |
-| `apps/web`           | React and Vite                                  | _Planned, phase 5_             |
-| `evals`              | Intent and adversarial runs                     | _Planned, phase 6_             |
+| Path                 | Role                                                                               | State                    |
+| -------------------- | ---------------------------------------------------------------------------------- | ------------------------ |
+| `packages/contracts` | Zod schemas and error codes shared by REST and MCP                                 | Done                     |
+| `packages/commerce`  | All rules: accounts, search, policy, pricing, ETA, cart, quotes, orders, simulator | Done                     |
+| `apps/server`        | Hono: `/api` done; `/mcp` and `/genie` later                                       | _Partly, phases 3 and 4_ |
+| `apps/web`           | React and Vite                                                                     | _Planned, phase 5_       |
+| `evals`              | Intent and adversarial runs                                                        | _Planned, phase 6_       |
 
 ## Order safety
 
-_Planned service flow:_
+1. Every change to a user's profile, cart, quotes or orders first locks that user's row, so their requests run one at a
+   time.
+2. `preview_order` checks the live cart against every rule and stores a quote. The quote id is the confirmation id.
+3. `place_order` checks owner, state, expiry and cart version, then applies every rule again to live data and compares
+   items, prices and address with the quote.
+4. It creates the order, marks the quote consumed and closes the cart in one transaction, or changes nothing.
 
-1. `preview_order` checks the cart against every rule and stores a quote. The quote id is the confirmation id.
-2. `place_order` opens a transaction and locks the quote and cart rows.
-3. It checks owner, state, expiry, cart version, address, prices, availability, diet, allergens and budget again.
-4. It creates the order, marks the quote consumed and closes the cart, or changes nothing.
+Viewing, previewing and placing share one function, `evaluateCart`, so a rule cannot be missing from one step.
 
-Above ₹2,000, the first `place_order` creates no order. It uses up the first confirmation id and returns a
-second one, which a separate `place_order` call must use.
+Above ₹2,000, the first `place_order` creates no order. It uses up the first confirmation id and returns a second one,
+which a separate `place_order` call must use.
 
-_Already enforced by the database, whatever the service code does:_
+Order status is worked out from the clock when an order is read, and each step is stored once. There is no background
+job.
+
+_Also enforced by the database, whatever the service code does:_
 
 | Rule                                                        | Constraint                                        |
 | ----------------------------------------------------------- | ------------------------------------------------- |
@@ -54,7 +58,7 @@ _Already enforced by the database, whatever the service code does:_
 | One active cart per user                                    | Partial unique index                              |
 | No dish without allergen data                               | `dishes.allergens` is not null and has no default |
 
-The database does not stop an order from pointing at a `high_value_first` quote. The phase 2 transaction must
-check that, with a test.
+The database does not stop an order from pointing at a `high_value_first` quote. `placeOrder` does, and
+`tests/security` covers it.
 
 Conversation tables are left out until phase 4, when their shape is known.

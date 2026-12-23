@@ -1,0 +1,99 @@
+import { and, count, eq, sql } from "drizzle-orm";
+import { type AddToCartInput, addToCartInputSchema, type Cart, MAX_QUANTITY } from "@twiggy/contracts";
+import { type Commerce, getUser, type Transaction, type User, withUserLock } from "../context.ts";
+import { cartItems, carts, dishes, restaurants } from "../db/schema.ts";
+import { deliveryLocation } from "../delivery/location.ts";
+import { CommerceError, throwIfProblems } from "../errors.ts";
+import { dishProblems } from "../policy/policy.ts";
+import { activeCart, type CartRow, evaluateCart, restaurantProblems, toCart } from "./evaluate.ts";
+
+const currentCart = async (ctx: Commerce, tx: Transaction, user: User) =>
+  toCart(await evaluateCart(ctx, tx, user, await deliveryLocation(tx, user)), user);
+
+export async function viewCart(ctx: Commerce, userId: string): Promise<Cart> {
+  const user = await getUser(ctx.db, userId);
+  return toCart(await evaluateCart(ctx, ctx.db, user, await deliveryLocation(ctx.db, user)), user);
+}
+
+/** Raises the version, which invalidates every quote made for the previous contents. */
+async function touch(tx: Transaction, cart: CartRow, restaurantId: string | null) {
+  await tx
+    .update(carts)
+    .set({ version: sql`${carts.version} + 1`, restaurantId, updatedAt: sql`now()` })
+    .where(eq(carts.id, cart.id));
+}
+
+/**
+ * Adds a dish or sets its quantity. A dish that breaks the user's diet or allergies is refused here, before it ever
+ * reaches the cart. A cart over budget is allowed, with a problem listed, but it cannot be previewed or ordered.
+ */
+export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInput): Promise<Cart> {
+  const input = addToCartInputSchema.parse(rawInput);
+  return withUserLock(ctx, userId, async (tx, user) => {
+    const [found] = await tx
+      .select({ dish: dishes, restaurant: restaurants })
+      .from(dishes)
+      .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
+      .where(eq(dishes.id, input.dish_id));
+    if (!found) throw new CommerceError("NOT_FOUND", `There is no dish ${input.dish_id}.`);
+    const { dish, restaurant } = found;
+
+    let cart = await activeCart(tx, userId);
+    const [line] = cart
+      ? await tx
+          .select()
+          .from(cartItems)
+          .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, dish.id)))
+      : [];
+    const before = line?.quantity ?? 0;
+    const quantity = input.mode === "add" ? before + input.quantity : input.quantity;
+    if (quantity === before) return currentCart(ctx, tx, user);
+    if (quantity > MAX_QUANTITY) {
+      throw new CommerceError("QUANTITY_LIMIT", `The limit is ${MAX_QUANTITY} of one dish.`, {
+        limit: MAX_QUANTITY,
+      });
+    }
+
+    // Reducing or removing is always allowed, even if the dish or restaurant is no longer orderable.
+    if (quantity > before) {
+      throwIfProblems([
+        ...dishProblems(dish, user),
+        ...restaurantProblems(ctx, restaurant, await deliveryLocation(tx, user)),
+      ]);
+    }
+
+    cart ??= (await tx.insert(carts).values({ userId, version: 0 }).returning())[0]!;
+    if (cart.restaurantId && cart.restaurantId !== restaurant.id) {
+      if (!input.replace_cart) {
+        throw new CommerceError(
+          "CART_HAS_OTHER_RESTAURANT",
+          "The cart has dishes from another restaurant. Ask the user before replacing it.",
+          { restaurant_id: cart.restaurantId },
+        );
+      }
+      await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
+    }
+
+    if (quantity === 0) {
+      await tx.delete(cartItems).where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, dish.id)));
+    } else {
+      await tx
+        .insert(cartItems)
+        .values({ cartId: cart.id, dishId: dish.id, quantity })
+        .onConflictDoUpdate({ target: [cartItems.cartId, cartItems.dishId], set: { quantity } });
+    }
+    const [left] = await tx.select({ n: count() }).from(cartItems).where(eq(cartItems.cartId, cart.id));
+    await touch(tx, cart, left!.n > 0 ? restaurant.id : null);
+    return currentCart(ctx, tx, user);
+  });
+}
+
+export const clearCart = (ctx: Commerce, userId: string): Promise<Cart> =>
+  withUserLock(ctx, userId, async (tx, user) => {
+    const cart = await activeCart(tx, userId);
+    if (cart?.restaurantId) {
+      await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
+      await touch(tx, cart, null);
+    }
+    return currentCart(ctx, tx, user);
+  });

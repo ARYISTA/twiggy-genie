@@ -1,0 +1,63 @@
+# REST API
+
+JSON over HTTP. The request and response shapes are Zod schemas in
+[`packages/contracts/src/schemas/commerce.ts`](../packages/contracts/src/schemas/commerce.ts), and the MCP tools will use
+the same ones. Unknown fields are rejected. Money is in whole rupees.
+
+Every route except `/health`, sign-up and login needs `Authorization: Bearer <token>`. Tokens last 7 days.
+
+| Method and path                 | Input                                                                                                                                                  | Success                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `GET /health`                   |                                                                                                                                                        | 200                                                                         |
+| `POST /api/auth/signup`         | `email`, `password` (10 or more characters), `diet`, `allergens`, `city`, optional `budget`, `address`                                                 | 201, token                                                                  |
+| `POST /api/auth/login`          | `email`, `password`                                                                                                                                    | 200, token                                                                  |
+| `POST /api/auth/logout`         |                                                                                                                                                        | 204                                                                         |
+| `GET /api/profile`              |                                                                                                                                                        | 200, profile with addresses                                                 |
+| `PATCH /api/profile`            | Any of `diet`, `allergens`, `city`, `budget` (`null` removes it)                                                                                       | 200, profile                                                                |
+| `POST /api/profile/addresses`   | `label`, `line`, `city`, `lat`, `lng`                                                                                                                  | 201, the new default address                                                |
+| `GET /api/restaurants`          | `query`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `exclude_allergens` (comma-separated), `limit` | 200, matches and blocked dishes                                             |
+| `GET /api/restaurants/:id/menu` |                                                                                                                                                        | 200, dishes with `can_order` and reasons                                    |
+| `GET /api/cart`                 |                                                                                                                                                        | 200, cart with problems                                                     |
+| `POST /api/cart/items`          | `dish_id`, `quantity`, `mode` (`add` or `set`), `replace_cart`                                                                                         | 200, cart                                                                   |
+| `DELETE /api/cart`              |                                                                                                                                                        | 200, empty cart                                                             |
+| `POST /api/orders/preview`      | Optional `address_id`, `max_total`                                                                                                                     | 200, `confirmation_id` and summary                                          |
+| `POST /api/orders`              | `confirmation_id`                                                                                                                                      | 201 `ORDER_PLACED`, or 200 `ADDITIONAL_CONFIRMATION_REQUIRED` with no order |
+| `GET /api/orders`               |                                                                                                                                                        | 200, the 20 latest orders                                                   |
+| `GET /api/orders/:id`           |                                                                                                                                                        | 200, order with status history                                              |
+| `POST /api/orders/:id/cancel`   |                                                                                                                                                        | 200, cancelled order                                                        |
+
+## Errors
+
+```json
+{ "error": { "code": "OVER_BUDGET", "message": "The total is ₹686, ...", "details": {} } }
+```
+
+`code` is stable. `details.problems` lists every rule that failed, not only the first.
+
+| Status | Codes                                                                                                                                                                                                                       |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `VALIDATION_FAILED`                                                                                                                                                                                                         |
+| 401    | `UNAUTHENTICATED`                                                                                                                                                                                                           |
+| 404    | `NOT_FOUND`, also used for things that belong to someone else                                                                                                                                                               |
+| 409    | `EMAIL_TAKEN`, `CART_HAS_OTHER_RESTAURANT`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_USED`, `CONFIRMATION_REPLACED`, `CART_CHANGED`, `PRICE_CHANGED`, `ORDER_NOT_CANCELLABLE`                                                  |
+| 422    | `CART_EMPTY`, `RESTAURANT_CLOSED`, `OUT_OF_DELIVERY_AREA`, `DIET_BLOCKED`, `ALLERGEN_BLOCKED`, `ALLERGEN_UNVERIFIABLE`, `OVER_BUDGET`, `QUANTITY_LIMIT`, `ADDRESS_REQUIRED`, `ADDRESS_OUTSIDE_CITY`, `CONFIRMATION_INVALID` |
+| 429    | `RATE_LIMITED`                                                                                                                                                                                                              |
+
+## A complete order
+
+With the server running and `curl` and `jq` installed:
+
+```bash
+API=http://127.0.0.1:3000/api
+TOKEN=$(curl -s $API/auth/signup -d '{
+  "email": "you@example.com", "password": "a long password", "diet": "veg", "allergens": ["peanut"],
+  "city": "Bengaluru", "budget": 800,
+  "address": { "label": "Home", "line": "MG Road", "city": "Bengaluru", "lat": 12.975, "lng": 77.606 }
+}' | jq -r .token)
+AUTH="Authorization: Bearer $TOKEN"
+
+curl -s -H "$AUTH" "$API/restaurants?min_spice=4&max_price=300" | jq
+curl -s -H "$AUTH" $API/cart/items -d '{ "dish_id": "D0001", "quantity": 2 }' | jq
+ID=$(curl -s -H "$AUTH" -X POST $API/orders/preview | jq -r .confirmation_id)
+curl -s -H "$AUTH" $API/orders -d "{ \"confirmation_id\": \"$ID\" }" | jq
+```

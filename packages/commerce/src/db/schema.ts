@@ -17,7 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { DIETS, KNOWN_ALLERGENS } from "@twiggy/contracts";
+import { DIETS, KNOWN_ALLERGENS, ORDER_STATUSES } from "@twiggy/contracts";
 
 export const dietEnum = pgEnum("diet", DIETS);
 export const allergenEnum = pgEnum("allergen", KNOWN_ALLERGENS);
@@ -26,14 +26,7 @@ export const cartStatusEnum = pgEnum("cart_status", ["active", "ordered", "aband
 export const quoteStateEnum = pgEnum("quote_state", ["pending", "consumed", "superseded"]);
 /** Totals above ₹2,000 need two confirmations: a `high_value_first` quote, then a `high_value_final` one. */
 export const quoteStageEnum = pgEnum("quote_stage", ["standard", "high_value_first", "high_value_final"]);
-export const orderStatusEnum = pgEnum("order_status", [
-  "PLACED",
-  "ACCEPTED",
-  "PREPARING",
-  "OUT_FOR_DELIVERY",
-  "DELIVERED",
-  "CANCELLED",
-]);
+export const orderStatusEnum = pgEnum("order_status", ORDER_STATUSES);
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = () => at("created_at").notNull().defaultNow();
@@ -259,6 +252,10 @@ export const orders = pgTable(
     address: jsonb("address").$type<AddressSnapshot>().notNull(),
     totalRupees: integer("total_rupees").notNull(),
     status: orderStatusEnum("status").notNull().default("PLACED"),
+    // Fixed when the order is placed, so a later settings change cannot move an existing order back in time.
+    prepMinutes: integer("prep_minutes").notNull(),
+    travelMinutes: integer("travel_minutes").notNull(),
+    simulatorSpeed: doublePrecision("simulator_speed").notNull(),
     placedAt: at("placed_at").notNull(),
   },
   (t) => [
@@ -269,6 +266,10 @@ export const orders = pgTable(
     }),
     index("orders_user_idx").on(t.userId, t.placedAt),
     check("orders_total_positive", sql`${t.totalRupees} > 0`),
+    check(
+      "orders_simulation_valid",
+      sql`${t.prepMinutes} > 0 and ${t.travelMinutes} >= 0 and ${t.simulatorSpeed} > 0`,
+    ),
   ],
 );
 

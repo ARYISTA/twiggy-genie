@@ -13,4 +13,4 @@ A phase starts only when the one before it meets its criteria.
 | 6     | 40 intents and adversarial cases                             | All run end to end; no safety violations; every failure is reported                                                                                                 |
 | 7     | Deployment, security review, final documents                 | Public URL passes smoke tests; setup works from the README                                                                                                          |
 
-The LLM provider must be chosen before phase 4.
+Phases 0, 1 and 2 are complete. The LLM provider must be chosen before phase 4.

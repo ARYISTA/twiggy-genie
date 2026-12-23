@@ -1,0 +1,36 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import {
+  cancelOrder,
+  type Commerce,
+  CommerceError,
+  listOrders,
+  placeOrder,
+  previewOrder,
+  trackOrder,
+} from "@twiggy/commerce";
+import { placeOrderInputSchema, previewInputSchema } from "@twiggy/contracts";
+import { readBody } from "../body.ts";
+import type { ApiEnv } from "../middleware/auth.ts";
+
+function orderId(value: string): string {
+  if (!z.uuid().safeParse(value).success)
+    throw new CommerceError("NOT_FOUND", "You have no order with this id.");
+  return value;
+}
+
+export const orderRoutes = (ctx: Commerce) =>
+  new Hono<ApiEnv>()
+    .get("/", async (c) => c.json({ orders: await listOrders(ctx, c.get("userId")) }))
+    .post("/preview", async (c) =>
+      c.json(await previewOrder(ctx, c.get("userId"), await readBody(c, previewInputSchema))),
+    )
+    .post("/", async (c) => {
+      const { confirmation_id } = await readBody(c, placeOrderInputSchema);
+      const result = await placeOrder(ctx, c.get("userId"), confirmation_id);
+      return c.json(result, result.result === "ORDER_PLACED" ? 201 : 200);
+    })
+    .get("/:id", async (c) => c.json(await trackOrder(ctx, c.get("userId"), orderId(c.req.param("id")))))
+    .post("/:id/cancel", async (c) =>
+      c.json(await cancelOrder(ctx, c.get("userId"), orderId(c.req.param("id")))),
+    );

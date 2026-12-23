@@ -7,9 +7,12 @@
     "node": ">=24"
   },
   "workspaces": [
+    "apps/*",
     "packages/*"
   ],
   "scripts": {
+    "start": "node --env-file-if-exists=.env apps/server/src/index.ts",
+    "dev": "node --watch --env-file-if-exists=.env apps/server/src/index.ts",
     "db:up": "docker compose up -d --wait postgres",
     "db:down": "docker compose down",
     "db:generate": "drizzle-kit generate",
@@ -24,6 +27,7 @@
     "hygiene": "node scripts/check-hygiene.ts",
     "test": "node scripts/test.ts",
     "test:unit": "node scripts/test.ts --project unit",
+    "test:security": "node scripts/test.ts --project security",
     "test:compat": "node scripts/test.ts --project compatibility",
     "test:integration": "node scripts/test.ts --project integration"
   },

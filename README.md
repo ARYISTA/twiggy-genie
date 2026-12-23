@@ -14,14 +14,14 @@ Three pieces share one set of server-side safety rules:
 | --------------------------------------------- | --------------------------- |
 | 0. Contract and assumptions                   | Done                        |
 | 1. Repository, database, migrations, seed, CI | Done                        |
-| 2. Commerce API                               | Not started                 |
+| 2. Commerce API                               | Done                        |
 | 3. MCP server and `/api/eval/token`           | Not started                 |
 | 4. Genie agent                                | Not started                 |
 | 5. Web app and voice                          | Not started                 |
 | 6. Evaluations                                | Not started; no results yet |
 | 7. Release                                    | Not started                 |
 
-There is no server to run yet. Setup covers the database and tests.
+The REST API runs today. There is no MCP endpoint, agent or web page yet.
 
 ## Setup
 
@@ -35,7 +35,10 @@ npm run db:up         # PostgreSQL 17 on 127.0.0.1:54329
 npm run db:migrate
 npm run db:seed       # exactly 120 restaurants and 3,000 dishes; safe to repeat
 npm test
+npm start             # http://127.0.0.1:3000
 ```
+
+See [docs/API.md](docs/API.md) for the endpoints and a complete order from the command line.
 
 ## Commands
 
@@ -43,7 +46,9 @@ npm test
 | -------------------------- | ------------------------------------------------------------- |
 | `npm run test:unit`        | Pure logic, no database                                       |
 | `npm run test:integration` | Real PostgreSQL; each file creates and drops its own database |
+| `npm run test:security`    | Attempts to bypass confirmation, ownership and food rules     |
 | `npm run test:compat`      | MCP SDK v2 with current, 2025-era and SDK v1 clients          |
+| `npm run dev`              | Run the server and restart it on changes                      |
 | `npm run db:generate`      | Create a migration after editing `schema.ts`                  |
 | `npm run db:check`         | Fail if the schema and migrations differ                      |
 | `npm run hygiene`          | Fail on secrets, dataset files or restricted material         |
@@ -58,6 +63,7 @@ The competition dataset has no licence or redistribution terms, so this reposito
 ## Documents
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)
+- [REST API](docs/API.md)
 - [Competition contract](docs/CONTRACT.md)
 - [Assumptions](docs/ASSUMPTIONS.md)
 - [Threat model](docs/THREAT-MODEL.md)

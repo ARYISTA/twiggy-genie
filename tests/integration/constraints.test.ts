@@ -63,6 +63,9 @@ const orderFor = (userId: string, quoteId: string) => ({
   restaurantId: "R001",
   address,
   totalRupees: 300,
+  prepMinutes: 10,
+  travelMinutes: 10,
+  simulatorSpeed: 1,
   placedAt: new Date(),
 });
 

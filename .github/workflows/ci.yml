@@ -42,5 +42,6 @@ jobs:
       - run: npm run test:compat
       - run: npm run data:fetch
       - run: npm run test:integration
+      - run: npm run test:security
       - name: Migrate and seed twice
         run: npm run db:migrate && npm run db:seed && npm run db:migrate && npm run db:seed

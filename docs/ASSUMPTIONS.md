@@ -54,3 +54,20 @@ whatever the budget is. Intent 5 (budget ₹400, ten biryanis) is therefore refu
 
 **B3. Order simulator.** Status changes follow simulated prep and travel minutes, read from an injected clock.
 `SIMULATOR_SPEED` makes them happen faster for demos. The ETA shown to customers never uses that setting.
+An order is ACCEPTED at 10% of its prep time, PREPARING at 20%, OUT_FOR_DELIVERY when prep ends and DELIVERED after
+travel. The two percentages are our own.
+
+## Choices made while building phase 2
+
+The sources do not cover these. Each can be changed in one place.
+
+| Id  | Choice                                                                                                    |
+| --- | --------------------------------------------------------------------------------------------------------- |
+| C1  | A restaurant delivers only within its own city. Its menu can still be read from elsewhere                 |
+| C2  | A cart holds dishes from one restaurant. Replacing them needs `replace_cart: true`                        |
+| C3  | At most 50 of one dish                                                                                    |
+| C4  | A confirmation id lasts 10 minutes (`QUOTE_TTL_MINUTES`). A new preview replaces the previous one         |
+| C5  | An order can be cancelled only before PREPARING                                                           |
+| C6  | A saved address must be within 50 km of the city reference point, so its coordinates match its city       |
+| C7  | Common words map to recorded allergens: "nuts" means peanut and tree nut, "milk" dairy, "prawn" shellfish |
+| C8  | A cart may go over budget and lists the problem. It cannot be previewed or ordered                        |

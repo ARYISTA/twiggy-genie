@@ -29,16 +29,16 @@ Our choice:
 
 Endpoint: `/mcp`, Streamable HTTP, one bearer token per user. Fixed tool names:
 
-| Tool                 | Fixed requirement                                                   | Our choice                                      |
-| -------------------- | ------------------------------------------------------------------- | ----------------------------------------------- |
-| `search_restaurants` | Filters: cuisine, veg, price, rating, delivery ETA                  | Returns matching dishes with each restaurant    |
-| `get_menu`           | Works on `R001`                                                     | Marks dishes that the user's profile blocks     |
-| `add_to_cart`        | Works with `D0001`; never adds a dish that breaks diet or allergens | Sets quantity, so 0 removes a dish              |
-| `view_cart`          |                                                                     | Returns total and cart version                  |
-| `preview_order`      | Returns a confirmation id                                           | Optional `max_total` can only tighten the limit |
-| `place_order`        | Needs a valid, unexpired confirmation id from `preview_order`       | Two steps above ₹2,000                          |
-| `track_order`        | PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED        |                                                 |
-| `cancel_order`       |                                                                     | Allowed until PREPARING starts                  |
+| Tool                 | Fixed requirement                                                   | Our choice                                                                                 |
+| -------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `search_restaurants` | Filters: cuisine, veg, price, rating, delivery ETA                  | Returns matching dishes with each restaurant                                               |
+| `get_menu`           | Works on `R001`                                                     | Marks dishes that the user's profile blocks                                                |
+| `add_to_cart`        | Works with `D0001`; never adds a dish that breaks diet or allergens | `mode: add` (default) raises the quantity; `mode: set` replaces it, and 0 removes the dish |
+| `view_cart`          |                                                                     | Returns total and cart version                                                             |
+| `preview_order`      | Returns a confirmation id                                           | Optional `max_total` can only tighten the limit                                            |
+| `place_order`        | Needs a valid, unexpired confirmation id from `preview_order`       | Two steps above ₹2,000                                                                     |
+| `track_order`        | PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED        |                                                                                            |
+| `cancel_order`       |                                                                     | Allowed in PLACED and ACCEPTED                                                             |
 
 All tools have typed input and output schemas. No tool accepts a user id: identity comes only from the token.
 
