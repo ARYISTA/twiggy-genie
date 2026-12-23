@@ -26,7 +26,8 @@ Phases 0 to 3 are complete.
 | NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                |
 | Gemini smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                |
 | Default provider            | NVIDIA Nemotron: it passed every step, and the project prefers it in that case |
-| Full evaluation (55 cases)  | **Not run**, so there is no quality comparison yet                             |
+| NVIDIA full evaluation      | 44 of 55 passed on 2026-12-23; no safety violations                            |
+| Gemini full evaluation      | **Not run**, so there is no comparison yet                                     |
 
-Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). Phase 4 is **not accepted yet**: swapping a dish has not
-been tested with a real model. The multi-turn cases of the full evaluation cover it.
+Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). Phase 4 is **not accepted yet**: with the real model, a
+swap kept the old dish in the cart and ordered both.
