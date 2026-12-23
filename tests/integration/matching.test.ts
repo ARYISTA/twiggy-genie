@@ -80,6 +80,18 @@ describe("search", () => {
   });
 });
 
+describe("a name with the wrong cuisine", () => {
+  it.each<[Partial<ProfileInput>, string, RegExp]>([
+    [{ diet: "veg" }, "BLOCKED", /Chettinad Chicken.* does not fit a veg diet/],
+    [{ city: "Delhi" }, "NOT_IN_CITY", /not available in Delhi/],
+    [{}, "FILTERS", /is not Indian but South Indian/],
+  ])("%j gets the real reason", async (profile, reason, message) => {
+    const { no_match } = await find(profile, { query: "Chettinad Chicken", cuisine: "Indian" });
+    expect(no_match).toMatchObject({ reason });
+    expect(no_match!.message).toMatch(message);
+  });
+});
+
 describe("alternatives", () => {
   const instead = async (profile: Partial<ProfileInput>, input: object) =>
     (await find(profile, input)).no_match!.alternatives;

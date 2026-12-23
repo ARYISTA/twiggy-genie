@@ -4,8 +4,9 @@ import type { DishRow, RestaurantRow } from "./catalog.ts";
 type NoMatch = NonNullable<SearchResult["no_match"]>;
 /** One dish of the catalogue, before any filter. `eta` is null in another city. */
 export type Candidate = {
-  /** It has the name and cuisine that were searched for. */
-  named: boolean;
+  /** It has the name that was searched for. */
+  rightName: boolean;
+  rightCuisine: boolean;
   dish: Dish;
   d: DishRow;
   r: RestaurantRow;
@@ -85,7 +86,24 @@ export function explainNoMatch(
 }
 
 function findReason(input: Wanted, city: string, all: readonly Candidate[]): Omit<NoMatch, "alternatives"> {
-  const candidates = all.filter((c) => c.named);
+  const candidates = all.filter((c) => c.rightName && c.rightCuisine);
+  if (!candidates.length && input.query && input.cuisine) {
+    // The dish may exist under another cuisine. "Unknown" would then be false, and could hide a blocked dish.
+    const others = all.filter((c) => c.rightName);
+    if (others.length) {
+      const found = findReason(
+        { ...input, cuisine: undefined },
+        city,
+        others.map((c) => ({ ...c, rightCuisine: true })),
+      );
+      return found.reason === "FILTERS"
+        ? {
+            ...found,
+            message: `"${input.query}" is not ${input.cuisine} but ${list(others.map((c) => c.r.cuisine))}. Search for it without the cuisine.`,
+          }
+        : found;
+    }
+  }
   const cuisine = input.cuisine?.toLowerCase() === input.query?.toLowerCase() ? undefined : input.cuisine;
   const asked = [input.query, cuisine].filter(Boolean).join(" ");
   const what = asked ? `"${asked}"` : "A dish";

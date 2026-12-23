@@ -99,10 +99,10 @@ export async function searchRestaurants(
     .where(eq(restaurants.city, city));
 
   // A restaurant's name says nothing about a dish: "Biryani Express 93" sells kathi rolls.
-  const named = (r: RestaurantRow, d: DishRow) =>
-    (!input.cuisine || r.cuisine.toLowerCase() === input.cuisine.toLowerCase()) &&
-    matchesQuery(wanted.dish, `${d.name} ${r.cuisine}`) &&
-    matchesQuery(wanted.restaurant, r.name);
+  const rightCuisine = (r: RestaurantRow) =>
+    !input.cuisine || r.cuisine.toLowerCase() === input.cuisine.toLowerCase();
+  const rightName = (r: RestaurantRow, d: DishRow) =>
+    matchesQuery(wanted.dish, `${d.name} ${r.cuisine}`) && matchesQuery(wanted.restaurant, r.name);
   const found = new Map<string, { row: RestaurantRow; dishes: Dish[] }>();
   const reasons = new Set<string>();
   let blockedCount = 0;
@@ -114,7 +114,7 @@ export async function searchRestaurants(
     if (input.max_price !== undefined && d.priceRupees > input.max_price) continue;
     if (input.min_spice !== undefined && d.spiceLevel < input.min_spice) continue;
     if (input.max_spice !== undefined && d.spiceLevel > input.max_spice) continue;
-    if (!named(r, d)) continue;
+    if (!rightCuisine(r) || !rightName(r, d)) continue;
     const dish = toDish(ctx, d, r, destination);
     if (input.max_eta_minutes !== undefined && !(dish.eta && dish.eta.minutes <= input.max_eta_minutes))
       continue;
@@ -142,7 +142,8 @@ export async function searchRestaurants(
         d,
         r,
         dish,
-        named: named(r, d),
+        rightName: rightName(r, d),
+        rightCuisine: rightCuisine(r),
         open: availabilityOf(r, ctx.serviceClock).acceptsOrders,
         eta: dish.eta,
         problems: [
