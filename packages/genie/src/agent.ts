@@ -20,6 +20,7 @@ import {
   namedRestaurant,
   spendingLimit,
   statesQuantity,
+  wantsJain,
   wantsSpicy,
   wantsToCancel,
   wantsToOrder,
@@ -181,6 +182,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       if (state.spendingLimit !== null) args.max_price = lower(args.max_price, state.spendingLimit);
       const minutes = minutesLimit(text);
       if (minutes !== null) args.max_eta_minutes = lower(args.max_eta_minutes, minutes);
+      if (wantsJain(text)) args.jain_only = true;
       if (wantsSpicy(text)) {
         args.min_spice = Math.max(typeof args.min_spice === "number" ? args.min_spice : 0, SPICY);
       }
@@ -360,7 +362,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       }
       const found = await callTool(call.name, args);
       if (found.ok && call.name === "get_menu") lookups.sawMenu(found.result as unknown as MenuResult);
-      else if (found.ok) lookups.sawSearch(args, found.result as unknown as SearchResult);
+      else if (found.ok) lookups.sawSearch(found.result as unknown as SearchResult);
       return found;
     }
     if (call.name !== "add_to_cart") return callTool(call.name, args);

@@ -37,6 +37,11 @@ const ALIASES: Record<string, readonly KnownAllergen[]> = {
 const isKnown = (value: string): value is KnownAllergen =>
   (KNOWN_ALLERGENS as readonly string[]).includes(value);
 
+/** Every word that names a recorded allergen, longest first. */
+export const ALLERGEN_WORDS = [...KNOWN_ALLERGENS, ...Object.keys(ALIASES)].sort(
+  (a, b) => b.length - a.length,
+);
+
 /** Splits declared allergies into ones the dataset records and ones it cannot answer for. */
 export function resolveAllergens(declared: readonly string[]) {
   const known = new Set<KnownAllergen>();
@@ -55,9 +60,11 @@ export function resolveAllergens(declared: readonly string[]) {
   return { known, unverifiable: [...unverifiable] };
 }
 
+export const isJain = (d: Pick<PolicyDish, "vegType" | "jainFriendly">) =>
+  d.vegType === "veg" && d.jainFriendly;
 const DIET_ALLOWS: Record<Diet, (dish: PolicyDish) => boolean> = {
   veg: (d) => d.vegType === "veg",
-  jain: (d) => d.vegType === "veg" && d.jainFriendly,
+  jain: isJain,
   eggetarian: (d) => d.vegType !== "nonveg",
   nonveg: () => true,
 };

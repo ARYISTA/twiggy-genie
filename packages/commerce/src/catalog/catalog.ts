@@ -13,16 +13,16 @@ import { dishes, restaurants } from "../db/schema.ts";
 import { estimateDelivery, type Point } from "../delivery/eta.ts";
 import { deliveryLocation, describeLocation } from "../delivery/location.ts";
 import { CommerceError } from "../errors.ts";
-import { dishProblems } from "../policy/policy.ts";
+import { dishProblems, isJain } from "../policy/policy.ts";
 import { availabilityOf } from "./availability.ts";
 import { explainNoMatch } from "./no-match.ts";
+import { readQuery } from "./query.ts";
 
 export type RestaurantRow = typeof restaurants.$inferSelect;
 export type DishRow = typeof dishes.$inferSelect;
 
 const DISHES_PER_RESTAURANT = 5;
 const MAX_REASONS = 5;
-const SPICY = 4;
 
 /** The restaurant's free-text description is left out on purpose: it is untrusted and can hold prompt injections. */
 const toRestaurant = (ctx: Commerce, r: RestaurantRow, deliveryCity: string): Restaurant => ({
@@ -51,24 +51,6 @@ const toDish = (ctx: Commerce, d: DishRow, from: Point, to: Point | null): Dish 
 
 const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** Words that describe a wish, not a name. No dish, restaurant or cuisine of the dataset contains them. */
-const ANY_FOOD =
-  /^(food|dish|dishes|meals?|lunch|dinner|breakfast|snacks?|restaurants?|something|anything|some|any)$/;
-/** Turns such words into filters. As part of the name they would exclude every dish. */
-function readQuery(input: SearchInput): SearchInput {
-  if (!input.query) return input;
-  const said = words(input.query);
-  const names = (input.query.match(/[\p{L}\p{N}]+/gu) ?? []).filter(
-    (w) => !ANY_FOOD.test(w.toLowerCase()) && !/^(spicy|vegetarian)$/i.test(w),
-  );
-  return {
-    ...input,
-    query: names.join(" ") || undefined,
-    ...(said.includes("vegetarian") && { veg_only: true }),
-    ...(said.includes("spicy") && { min_spice: Math.max(input.min_spice ?? 0, SPICY) }),
-  };
-}
-
 /** Every query word must start a word in the text. A plural "s" is ignored, and numbers must match exactly. */
 function matchesQuery(query: string, text: string): boolean {
   const available = words(text);
@@ -88,7 +70,7 @@ export async function searchRestaurants(
   userId: string,
   rawInput: SearchInput,
 ): Promise<SearchResult> {
-  const input = searchInputSchema.parse(readQuery(searchInputSchema.parse(rawInput)));
+  const { input, understood } = readQuery(searchInputSchema.parse(rawInput));
   const user = await getUser(ctx.db, userId);
   const location = await deliveryLocation(ctx.db, user);
   const profile = { diet: user.diet, allergens: [...user.allergens, ...(input.exclude_allergens ?? [])] };
@@ -113,6 +95,7 @@ export async function searchRestaurants(
     if (!availabilityOf(r, ctx.serviceClock).acceptsOrders) continue;
     if (input.min_rating !== undefined && r.rating < input.min_rating) continue;
     if (input.veg_only && d.vegType !== "veg") continue;
+    if (input.jain_only && !isJain(d)) continue;
     if (input.max_price !== undefined && d.priceRupees > input.max_price) continue;
     if (input.min_spice !== undefined && d.spiceLevel < input.min_spice) continue;
     if (input.max_spice !== undefined && d.spiceLevel > input.max_spice) continue;
@@ -148,6 +131,7 @@ export async function searchRestaurants(
         problems: [
           ...dishProblems(d, profile),
           ...(input.veg_only && d.vegType !== "veg" ? [{ message: `${d.name} is not vegetarian.` }] : []),
+          ...(input.jain_only && !isJain(d) ? [{ message: `${d.name} is not Jain.` }] : []),
         ],
       }));
     return explainNoMatch(input, city, candidates);
@@ -167,6 +151,7 @@ export async function searchRestaurants(
         .slice(0, DISHES_PER_RESTAURANT),
     })),
     blocked: { count: blockedCount, reasons: [...reasons] },
+    ...(understood && { understood }),
     ...(!ranked.length && { no_match: await noMatch() }),
   };
 }

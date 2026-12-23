@@ -128,6 +128,10 @@ export const wantsSpicy = (text: string): boolean =>
   !SEVERAL.test(words(text).split(/\b(?:spicy|teekha|tikha|teekhi)\b/)[0]!) &&
   !/\b(and|aur|plus|also)\b/.test(words(text));
 
+/** "Jain food": a wish for this message. A Jain profile needs no such word, because the server always applies it. */
+export const wantsJain = (text: string): boolean =>
+  /(?<!\b(?:not|non|no) )\bjain\b/.test(words(text)) && !/\bor\b/.test(words(text));
+
 /** The longest delivery time in the message, such as 30 for "arrives in 30 minutes". */
 export function minutesLimit(text: string): number | null {
   const found = [

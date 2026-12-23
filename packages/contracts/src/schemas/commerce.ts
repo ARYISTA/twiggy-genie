@@ -131,7 +131,7 @@ export const searchInputSchema = z.strictObject({
     .optional()
     .describe(
       "Words from a dish, restaurant or cuisine name, such as 'paneer biryani'. Every word must match. " +
-        "Use the filters for spice, price and time.",
+        "Use the filters for diet, allergens, spice, price and time.",
     ),
   city: citySchema
     .optional()
@@ -147,6 +147,10 @@ export const searchInputSchema = z.strictObject({
     .boolean()
     .optional()
     .describe("Only vegetarian dishes. The user's own diet always applies as well."),
+  jain_only: z
+    .boolean()
+    .optional()
+    .describe("Only Jain dishes, for 'jain food'. The user's own diet always applies as well."),
   max_price: rupees.optional().describe("Highest price of one dish, in rupees."),
   min_rating: z.number().min(0).max(5).optional().describe("Lowest restaurant rating, 0 to 5."),
   max_eta_minutes: z
@@ -173,6 +177,18 @@ export const searchResultSchema = z.object({
   ),
   /** Dishes that matched the search but break the user's diet or allergies. */
   blocked: z.object({ count: z.number().int(), reasons: z.array(z.string()) }),
+  /** How the words of `query` and `cuisine` were read: the name that was looked up, and the words that became filters. */
+  understood: z
+    .object({
+      dish: z.string().nullable(),
+      cuisine: z.string().optional(),
+      veg_only: z.literal(true).optional(),
+      jain_only: z.literal(true).optional(),
+      min_spice: spice.optional(),
+      max_spice: spice.optional(),
+      exclude_allergens: z.array(z.string()).optional(),
+    })
+    .optional(),
   /** Only when nothing was found. */
   no_match: z.object({ reason: z.enum(NO_MATCH_REASONS), message: z.string() }).optional(),
 });

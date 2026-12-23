@@ -37,6 +37,8 @@ A model that gets empty results tends to keep guessing. Code limits that for eac
 
 - An empty search says why: unknown name, other cities only, closed, blocked by diet or allergies, or filters that are too
   strict, with the nearest price or time. Diet, allergies and limits are never relaxed.
+- Words such as "jain", "gluten free", "no peanuts" and "spicy" in a search become filters. They are never looked up as a
+  name, and they only add to the profile.
 - A repeated search is not run. After 3 empty or repeated lookups, or 6 lookups in all, the model loses the search tools
   and must act or answer. If it still insists, code answers with the reasons.
 - "Something nice" gets a question without a model call.

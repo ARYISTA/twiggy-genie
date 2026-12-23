@@ -10,7 +10,8 @@ function parseSearch(params: Record<string, string | undefined>) {
   const convert = (key: string, value: string): unknown => {
     if (TEXT.has(key)) return value;
     if (key === "exclude_allergens") return value.split(",");
-    if (key === "veg_only") return value === "true" ? true : value === "false" ? false : value;
+    if (key === "veg_only" || key === "jain_only")
+      return value === "true" ? true : value === "false" ? false : value;
     return value.trim() === "" ? value : Number(value);
   };
   return searchInputSchema.parse(

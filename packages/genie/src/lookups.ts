@@ -1,5 +1,5 @@
 import type { MenuResult, SearchResult } from "@twiggy/contracts";
-import { containsWords, minutesLimit, wantsSpicy, wordsOf } from "./language.ts";
+import { containsWords, minutesLimit, wantsJain, wantsSpicy, wordsOf } from "./language.ts";
 
 /** What this message's lookups said about a dish. */
 export type DishFacts = {
@@ -7,6 +7,7 @@ export type DishFacts = {
   name: string;
   price: number;
   spice: number;
+  jain: boolean;
   minutes: number | null;
   restaurant: { id: string; name: string; cuisine: string };
 };
@@ -64,13 +65,16 @@ export class Lookups {
     return false;
   }
 
-  sawSearch(args: Record<string, unknown>, result: SearchResult) {
+  sawSearch(result: SearchResult) {
     this.#count++;
     if (!result.total) this.#fruitless++;
     if (result.no_match && !this.reasons.some((r) => r.message === result.no_match!.message)) {
       this.reasons.push(result.no_match);
     }
-    const asked = [args.query, args.cuisine].filter((x) => typeof x === "string").flatMap(wordsOf);
+    // Only the words that the server looked up as a name. "Jain" and "gluten free" became filters.
+    const asked = [result.understood?.dish, result.understood?.cuisine]
+      .filter((x) => typeof x === "string")
+      .flatMap(wordsOf);
     // A word that names nothing, such as "light", is no dish the user could have meant.
     if (asked.length && result.no_match?.reason !== "UNKNOWN_NAME" && containsWords(asked, this.#text)) {
       this.#wanted.push({ words: asked, found: result.total > 0 });
@@ -93,6 +97,7 @@ export class Lookups {
       name: d.name,
       price: d.price,
       spice: d.spice_level,
+      jain: d.jain_friendly && d.veg_type === "veg",
       minutes: d.eta?.minutes ?? null,
       restaurant: { id: r.id, name: r.name, cuisine: r.cuisine },
     });
@@ -104,7 +109,8 @@ export class Lookups {
     const missing = this.#wanted.some((w) => !w.found);
     const minutes = minutesLimit(this.#text);
     const spicy = wantsSpicy(this.#text);
-    if (!dish) return missing || spicy || minutes !== null ? "Look this dish up first." : null;
+    const jain = wantsJain(this.#text);
+    if (!dish) return missing || spicy || jain || minutes !== null ? "Look this dish up first." : null;
     // "fried rice" is only a part of "egg fried rice", so the most specific searches count.
     const specific = this.#wanted.filter(
       (w) =>
@@ -116,6 +122,7 @@ export class Lookups {
     if (missing && !specific.some((w) => containsWords(w.words, text))) {
       return `The user asked for "${specific.map((w) => w.words.join(" ")).join(", ")}", and ${dish.name} is something else.`;
     }
+    if (jain && !dish.jain) return `The user asked for Jain food, and ${dish.name} is not.`;
     if (spicy && dish.spice < SPICY) return `The user asked for spicy food, and ${dish.name} is not.`;
     if (minutes !== null && dish.minutes !== null && dish.minutes > minutes) {
       return `${dish.name} takes ${dish.minutes} minutes, and the user allows ${minutes}.`;
