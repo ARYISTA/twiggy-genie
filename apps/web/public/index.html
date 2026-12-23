@@ -1,16 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#5db4de" />
     <meta name="description" content="Order food by chatting with Twiggy Genie." />
     <title>Twiggy Genie</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/onest-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="/fonts/anek-latin-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/style.css" />
+    <script defer src="/motion.js"></script>
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <div id="app"><p class="loading">Loading…</p></div>
+    <div id="app"><p class="loading">Opening the street…</p></div>
     <div id="toast" role="status" aria-live="polite"></div>
     <noscript>Twiggy Genie needs JavaScript.</noscript>
   </body>

@@ -1,18 +1,54 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 
 const ROOT = new URL("../../web/public/", import.meta.url);
 /** Every public file is listed here, so no request path ever reaches the file system. */
-const FILES = {
-  "/": ["index.html", "text/html; charset=utf-8"],
-  "/style.css": ["style.css", "text/css; charset=utf-8"],
-  "/api.js": ["api.js", "text/javascript; charset=utf-8"],
-  "/connect.js": ["connect.js", "text/javascript; charset=utf-8"],
-  "/app.js": ["app.js", "text/javascript; charset=utf-8"],
-  "/icon.svg": ["icon.svg", "image/svg+xml"],
-} as const;
+const PAGES = { "/": "index.html", "/style.css": "style.css", "/icon.svg": "icon.svg" };
+const SCRIPTS = [
+  "api",
+  "app",
+  "art",
+  "cart",
+  "chat",
+  "connect",
+  "orders",
+  "profile",
+  "shops",
+  "stage",
+  "state",
+  "ui",
+  "welcome",
+];
+const FONTS = [
+  "anek-latin-latin-wght-normal",
+  "onest-latin-wght-normal",
+  "onest-latin-ext-wght-normal",
+  "pixelify-sans-latin-wght-normal",
+];
+const FILES: Record<string, URL> = {
+  ...Object.fromEntries(Object.entries(PAGES).map(([path, file]) => [path, new URL(file, ROOT)])),
+  ...Object.fromEntries(SCRIPTS.map((name) => [`/${name}.js`, new URL(`${name}.js`, ROOT)])),
+  ...Object.fromEntries(FONTS.map((name) => [`/fonts/${name}.woff2`, new URL(`fonts/${name}.woff2`, ROOT)])),
+  // Motion's 5 kB build for browsers. It belongs to a package that Motion depends on, so it is found from there.
+  "/motion.js": pathToFileURL(
+    path.join(
+      path.dirname(createRequire(import.meta.resolve("motion")).resolve("framer-motion/dom/mini")),
+      "../dom-mini.js",
+    ),
+  ),
+};
+const TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  svg: "image/svg+xml",
+  woff2: "font/woff2",
+};
 
 /** The web app. It is a client of `/api` like any other and holds no rules. */
 export function webRoutes() {
@@ -24,6 +60,7 @@ export function webRoutes() {
       scriptSrc: ["'self'"],
       styleSrc: ["'self'"],
       imgSrc: ["'self'"],
+      fontSrc: ["'self'"],
       connectSrc: ["'self'"],
       formAction: ["'self'"],
       baseUri: ["'none'"],
@@ -31,8 +68,9 @@ export function webRoutes() {
     },
     xFrameOptions: "DENY",
   });
-  for (const [path, [file, type]] of Object.entries(FILES)) {
-    const body = readFileSync(new URL(file, ROOT), "utf8");
+  for (const [path, file] of Object.entries(FILES)) {
+    const body = readFileSync(file);
+    const type = TYPES[file.pathname.split(".").at(-1) ?? ""] ?? "application/octet-stream";
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
     app.get(path, headers, (c) => {
       c.header("ETag", etag);

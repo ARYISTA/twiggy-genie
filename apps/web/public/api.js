@@ -123,6 +123,33 @@ export function createClient({
     updateProfile: (change) => call("PATCH", "/api/profile", change),
     /** @param {Contracts.AddressInput} address @returns {Promise<Contracts.Address>} */
     addAddress: (address) => call("POST", "/api/profile/addresses", address),
+    /**
+     * Open restaurants with dishes that this user may order. The server applies the diet and allergies.
+     * @param {Record<string, string | number | undefined>} filters
+     * @returns {Promise<Contracts.SearchResult>}
+     */
+    restaurants: (filters) => {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters))
+        if (value !== undefined && value !== "") query.set(key, String(value));
+      return call("GET", `/api/restaurants?${query}`);
+    },
+    /** @param {string} id @returns {Promise<Contracts.MenuResult>} */
+    menu: (id) => call("GET", `/api/restaurants/${encodeURIComponent(id)}/menu`),
+    /**
+     * One more of a dish. `expected` is the cart that the user sees, or the one they agreed to replace.
+     * @param {string} dish_id
+     * @param {{ expected?: Contracts.AddToCartInput["expected_cart"], replace?: boolean }} [options]
+     * @returns {Promise<Contracts.Cart>}
+     */
+    addDish: (dish_id, { expected, replace = false } = {}) =>
+      call("POST", "/api/cart/items", {
+        dish_id,
+        quantity: 1,
+        mode: "add",
+        replace_cart: replace,
+        ...(expected && { expected_cart: expected }),
+      }),
     /** @returns {Promise<Contracts.Cart>} */
     cart: () => call("GET", "/api/cart"),
     /**

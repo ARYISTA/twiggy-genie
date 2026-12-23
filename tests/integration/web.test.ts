@@ -1,10 +1,11 @@
 // The customer journey through the web app's own client (apps/web/public/api.js), the real server and the real
 // database. Only the language model is scripted.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { GenieEvent, ProfileInput } from "@twiggy/contracts";
 import { createApp } from "../../apps/server/src/app.ts";
 import { ApiError, createClient, readEvents } from "../../apps/web/public/api.js";
+import { CUISINES, food } from "../../apps/web/public/art.js";
 import { type FakeStep, fakeProvider } from "../../packages/genie/src/index.ts";
 import { createTestCommerce, type TestCommerce } from "./commerce.ts";
 
@@ -210,6 +211,61 @@ describe("the cart panel", () => {
   });
 });
 
+describe("the restaurant pages", () => {
+  it("list only dishes that fit, and say on the menu why others are left out", async () => {
+    const web = open().visit();
+    await newCustomer(web, { diet: "veg", allergens: ["gluten"] });
+    const { restaurants } = await web.restaurants({ query: "dosa", max_price: undefined, limit: 20 });
+    expect(restaurants.length).toBeGreaterThan(0);
+    for (const { dishes } of restaurants)
+      for (const d of dishes) {
+        expect(d.veg_type).toBe("veg");
+        expect(d.allergens).not.toContain("gluten");
+      }
+    const menu = await web.menu("R001");
+    expect(menu.restaurant.id).toBe("R001");
+    const blocked = menu.dishes.filter((d) => !d.can_order);
+    expect(blocked.length).toBeGreaterThan(0);
+    for (const d of blocked) expect(d.problems[0]!.message, d.name).toBeTruthy();
+    // The page offers no button for these. The server refuses them as well.
+    expect((await refused(web.addDish(blocked[0]!.id))).status).toBe(422);
+    expect((await web.cart()).items).toEqual([]);
+  });
+  it("replace a cart only when the user agreed to give up exactly that cart", async () => {
+    const web = open().visit();
+    await newCustomer(web);
+    const cart = await web.addDish(DOSA);
+    expect(cart).toMatchObject({ total: 343, items: [{ dish_id: DOSA, quantity: 1 }] });
+    const seen = { cart_id: cart.cart_id!, version: cart.version };
+    const dish = (await web.menu("R031")).dishes.find((d) => d.can_order)!;
+
+    const no = await refused(web.addDish(dish.id, { expected: seen }));
+    expect(no).toMatchObject({
+      code: "CART_HAS_OTHER_RESTAURANT",
+      details: { items: [{ quantity: 1 }], new_restaurant: { id: "R031" } },
+    });
+    expect((await web.cart()).items).toMatchObject([{ dish_id: DOSA }]);
+
+    // The cart changed while the question was open.
+    await web.addDish(DOSA, { expected: seen });
+    const yes = { replace: true, expected: { ...seen, restaurant_id: "R031" } };
+    expect((await refused(web.addDish(dish.id, yes))).code).toBe("CART_CHANGED");
+    expect((await web.cart()).items).toMatchObject([{ dish_id: DOSA, quantity: 2 }]);
+
+    yes.expected.version = (await web.cart()).version;
+    expect((await web.addDish(dish.id, yes)).items).toMatchObject([{ dish_id: dish.id, quantity: 1 }]);
+    expect(await web.orders()).toEqual([]);
+  });
+  it("have a picture for every dish and a storefront for every cuisine", async () => {
+    const plain = food("something unknown").px.join();
+    const names = new Set((await t.ctx.db.query.dishes.findMany()).map((d) => d.name));
+    const missing = [...names].filter((n) => !/thali/i.test(n) && food(n).px.join() === plain);
+    expect(missing).toEqual([]);
+    const cuisines = new Set((await t.ctx.db.query.restaurants.findMany()).map((r) => r.cuisine));
+    expect([...cuisines].filter((c) => !CUISINES.includes(c))).toEqual([]);
+  });
+});
+
 describe("customers are kept apart", () => {
   it("in carts, chats, orders and cancellations", async () => {
     const { visit } = open([{ calls: [add(DOSA), preview] }]);
@@ -278,6 +334,12 @@ describe("the client", () => {
   });
 });
 
+const PUBLIC = new URL("../../apps/web/public/", import.meta.url);
+const publicFiles = (kind: RegExp) =>
+  readdirSync(PUBLIC)
+    .filter((name) => kind.test(name))
+    .map((name) => [name, readFileSync(new URL(name, PUBLIC), "utf8")] as const);
+
 describe("the page", () => {
   it("is served with a policy that allows only its own scripts", async () => {
     const { app } = open();
@@ -291,11 +353,21 @@ describe("the page", () => {
     for (const [, path] of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
       expect((await app.request(path!)).status, path).toBe(200);
     }
-    // Also every module that the scripts import.
-    const script = await (await app.request("/app.js")).text();
-    for (const [, name] of script.matchAll(/^import .* from "\.(\/[^"]+)"/gm)) {
-      expect((await app.request(name!)).status, name).toBe(200);
+    // Also every module that the scripts import, and every font.
+    for (const [file, code] of publicFiles(/\.(js|css)$/)) {
+      for (const [, name] of code.matchAll(/(?:from "\.|url\(")(\/[^"]+)"/g)) {
+        expect((await app.request(name!)).status, `${name} in ${file}`).toBe(200);
+      }
     }
+    const motion = await app.request("/motion.js");
+    expect(motion.headers.get("content-type")).toContain("text/javascript");
+    const font = await app.request("/fonts/onest-latin-wght-normal.woff2");
+    expect(font.headers.get("content-type")).toBe("font/woff2");
+    expect(
+      Buffer.from(await font.arrayBuffer())
+        .subarray(0, 4)
+        .toString(),
+    ).toBe("wOF2");
     const etag = page.headers.get("etag")!;
     expect((await app.request("/", { headers: { "If-None-Match": etag } })).status).toBe(304);
   });
@@ -304,7 +376,9 @@ describe("the page", () => {
     async (path) => expect((await open().app.request(path)).status).toBe(404),
   );
   it("never turns text into HTML", () => {
-    const code = readFileSync(new URL("../../apps/web/public/app.js", import.meta.url), "utf8");
+    const code = publicFiles(/\.js$/)
+      .map(([, text]) => text)
+      .join("\n");
     expect(code).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
     // Given a list or false, the browser's own function would show "[object HTMLElement]" or "false".
     expect(code.match(/\.replaceChildren\(/g)).toHaveLength(1);

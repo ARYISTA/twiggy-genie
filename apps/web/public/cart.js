@@ -1,0 +1,347 @@
+// The live cart and the review before an order. The server computes every price, limit and warning shown here.
+import { ApiError } from "./api.js";
+import { food, genie } from "./art.js";
+import { go } from "./app.js";
+import { forgetChoices } from "./chat.js";
+import { orderPlaced, showOrders } from "./orders.js";
+import { syncMenu } from "./shops.js";
+import { fly, icon, pixels, pop, reveal } from "./stage.js";
+import { api, app } from "./state.js";
+import { $, dialog, during, fill, h, messageOf, plural, rupees, time, toast } from "./ui.js";
+
+export const cartPanel = () =>
+  h(
+    "aside",
+    { class: "side", id: "side", "aria-label": "Your cart" },
+    h(
+      "header",
+      null,
+      h("h2", { tabindex: -1 }, "Your cart"),
+      h("button", { class: "bare close", onclick: () => openCart(false) }, "Close"),
+    ),
+    h("section", { id: "cart" }),
+  );
+
+const wide = matchMedia("(min-width: 1080px)");
+/** On small screens the cart is a drawer. @param {boolean} open */
+export function openCart(open) {
+  const side = $("side");
+  if (!side) return;
+  side.classList.toggle("open", open);
+  $("veil").classList.toggle("shown", open && !wide.matches);
+  // A closed drawer must not take the focus.
+  side.inert = !open && !wide.matches;
+  if (wide.matches) return;
+  if (open) side.querySelector("h2").focus({ preventScroll: true });
+  else if (document.activeElement === document.body) $("cart-button").focus();
+}
+wide.addEventListener("change", () => openCart(false));
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !document.querySelector("dialog[open]")) openCart(false);
+});
+
+/** Plus and minus for one dish. @param {any} item @param {any} root the buttons are drawn again inside it */
+export function stepper(item, root) {
+  const change = (/** @type {number} */ quantity) => (/** @type {any} */ e) =>
+    during(e.currentTarget, async () => {
+      const label = e.currentTarget.getAttribute("aria-label");
+      try {
+        showCart(await api.setQuantity(app.cart, item.dish_id, quantity));
+        // The buttons are new, so the focus has to be put back for people who use the keyboard.
+        root()
+          ?.querySelector(`button[aria-label="${CSS.escape(label)}"]`)
+          ?.focus();
+      } catch (error) {
+        await refresh();
+        throw error;
+      }
+    });
+  return h(
+    "span",
+    { class: "stepper" },
+    h(
+      "button",
+      {
+        "data-act": true,
+        disabled: app.busy,
+        "aria-label": `One ${item.name} less`,
+        onclick: change(item.quantity - 1),
+      },
+      "−",
+    ),
+    h("output", { "aria-label": "Quantity" }, String(item.quantity)),
+    h(
+      "button",
+      {
+        "data-act": true,
+        disabled: app.busy,
+        "aria-label": `One ${item.name} more`,
+        onclick: change(item.quantity + 1),
+      },
+      "+",
+    ),
+  );
+}
+
+let shownCount = 0;
+export function showCart(/** @type {any} */ next) {
+  const before = app.cart;
+  // Genie's question was about the cart as it was. The server would refuse a yes to it.
+  if (before && (before.cart_id !== next.cart_id || before.version !== next.version)) forgetChoices();
+  app.cart = next;
+  const el = $("cart");
+  if (!el) return;
+  const cart = next;
+  const count = cart.items.reduce((/** @type {number} */ n, /** @type {any} */ i) => n + i.quantity, 0);
+  for (const badge of document.querySelectorAll(".cart-count")) {
+    badge.textContent = String(count);
+    /** @type {HTMLElement} */ (badge).hidden = !count;
+    if (count > shownCount) pop(badge);
+  }
+  shownCount = count;
+  $("cart-button").setAttribute(
+    "aria-label",
+    count ? `Cart ${plural(count, "dish", "dishes")}` : "Cart, empty",
+  );
+  syncMenu();
+  if (!cart.items.length) {
+    fill(
+      el,
+      h(
+        "div",
+        { class: "empty" },
+        pixels(genie("calm"), 2),
+        h("p", { class: "display" }, "Nothing cooking yet"),
+        h("p", null, "Ask Genie, or pick a dish from a restaurant."),
+        h("button", { onclick: () => (openCart(false), go("shops")) }, "See restaurants"),
+      ),
+    );
+    return;
+  }
+  const old = new Map((before?.items ?? []).map((/** @type {any} */ i) => [i.dish_id, i.quantity]));
+  const lines = cart.items.map((/** @type {any} */ i) =>
+    h(
+      "li",
+      null,
+      pixels(food(i.name), 1),
+      h("span", { class: "dish" }, i.name, h("small", null, `${rupees(i.unit_price)} each`)),
+      h("span", { class: "money" }, rupees(i.line_total)),
+      stepper(i, () => $("cart")),
+    ),
+  );
+  fill(
+    el,
+    h("p", { class: "from" }, icon("shops"), cart.restaurant.name),
+    h("ul", { class: "lines" }, lines),
+    cart.budget && budgetBar(cart.total, cart.budget),
+    h("p", { class: "total" }, h("span", null, "Total"), h("strong", null, rupees(cart.total))),
+    cart.eta && h("p", { class: "hint" }, `Arrives in about ${cart.eta.minutes} min (simulated).`),
+    cart.problems.map((/** @type {any} */ p) => h("p", { class: "problem" }, p.message)),
+    cart.needs_additional_confirmation &&
+      !cart.problems.length &&
+      h("p", { class: "note" }, "This is a large order, so you confirm it twice."),
+    h(
+      "div",
+      { class: "actions" },
+      h(
+        "button",
+        {
+          class: "primary wide",
+          "data-act": true,
+          "data-blocked": cart.problems.length > 0,
+          disabled: app.busy || cart.problems.length > 0,
+          onclick: (/** @type {any} */ e) =>
+            during(e.currentTarget, async () => reviewOrder(await api.preview())),
+        },
+        "Review order",
+      ),
+      h(
+        "button",
+        {
+          class: "bare",
+          "data-act": true,
+          disabled: app.busy,
+          onclick: (/** @type {any} */ e) =>
+            during(e.currentTarget, async () => showCart(await api.clearCart())),
+        },
+        "Clear cart",
+      ),
+    ),
+  );
+  if (before)
+    cart.items.forEach(
+      (/** @type {any} */ i, /** @type {number} */ n) => !old.has(i.dish_id) && reveal(lines[n]),
+    );
+}
+/** @param {number} total @param {number} budget */
+function budgetBar(total, budget) {
+  const bar = h("i");
+  bar.style.width = `${Math.min(100, (total / budget) * 100)}%`;
+  return h(
+    "div",
+    { class: `budget ${total > budget ? "over" : ""}` },
+    h("span", { "aria-hidden": "true" }, bar),
+    h("small", null, `${rupees(total)} of your ${rupees(budget)} budget`),
+  );
+}
+
+/**
+ * Adds one dish. A cart holds one restaurant, so for another one the server refuses and the user is asked first.
+ * @param {any} dish @param {any} from the button, where the flying dish starts
+ */
+export async function addDish(dish, from) {
+  const { cart } = app;
+  const land = () => fly(from, wide.matches ? $("cart") : $("cart-button"), food(dish.name));
+  try {
+    const next = await api.addDish(dish.id, {
+      ...(cart.cart_id && { expected: { cart_id: cart.cart_id, version: cart.version } }),
+    });
+    land();
+    showCart(next);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.code !== "CART_HAS_OTHER_RESTAURANT") {
+      await refresh();
+      throw e;
+    }
+    askToReplace(dish, /** @type {any} */ (e.details), land);
+  }
+}
+/** @param {any} dish @param {any} other what would leave the cart, read by the server @param {() => void} land */
+function askToReplace(dish, other, land) {
+  const el = dialog(
+    "",
+    h("h2", null, "Start a new cart?"),
+    h(
+      "p",
+      null,
+      `Your cart is from ${other.restaurant.name}. To add ${dish.name} from ${other.new_restaurant.name}, these leave it:`,
+    ),
+    h(
+      "ul",
+      { class: "leaving" },
+      other.items.map((/** @type {any} */ i) =>
+        h("li", null, pixels(food(i.name), 1), `${i.quantity} × ${i.name}`),
+      ),
+    ),
+    h("p", { class: "error", role: "alert" }),
+    h(
+      "div",
+      { class: "actions" },
+      h("button", { onclick: () => el.close() }, "Keep my cart"),
+      h(
+        "button",
+        {
+          class: "primary",
+          onclick: (/** @type {any} */ e) =>
+            during(e.currentTarget, async () => {
+              try {
+                const next = await api.addDish(dish.id, {
+                  replace: true,
+                  expected: {
+                    cart_id: other.cart_id,
+                    version: other.version,
+                    restaurant_id: other.new_restaurant.id,
+                  },
+                });
+                el.close();
+                land();
+                showCart(next);
+              } catch (error) {
+                el.querySelector(".error").textContent = messageOf(error);
+                await refresh();
+              }
+            }),
+        },
+        "Replace my cart",
+      ),
+    ),
+  );
+}
+
+/** Shows exactly what the server will order. Only the button in this dialog can place it. @param {any} preview @param {boolean} [again] */
+function reviewOrder(preview, again = false) {
+  const el = dialog(
+    `receipt ${again ? "again" : ""}`,
+    h("h2", null, again ? "Confirm once more" : "Review your order"),
+    again &&
+      h("p", { class: "note" }, "This is a large order. Nothing is ordered until you confirm it once more."),
+    h("p", { class: "from" }, icon("shops"), preview.restaurant.name),
+    h(
+      "ul",
+      { class: "lines" },
+      preview.items.map((/** @type {any} */ i) =>
+        h(
+          "li",
+          null,
+          pixels(food(i.name), 1),
+          h("span", { class: "dish" }, `${i.quantity} × ${i.name}`),
+          h("span", { class: "money" }, rupees(i.line_total)),
+        ),
+      ),
+    ),
+    h("p", { class: "total" }, h("span", null, "Total"), h("strong", null, rupees(preview.total))),
+    h("p", { class: "fact" }, icon("pin"), `${preview.address.line}, ${preview.address.city}`),
+    h(
+      "p",
+      { class: "fact" },
+      icon("clock"),
+      `About ${preview.eta.minutes} min (simulated). This offer ends at ${time(preview.expires_at)}.`,
+    ),
+    app.profile.allergens.length > 0 &&
+      h(
+        "p",
+        { class: "hint" },
+        "Restaurants list their own allergens and report nothing about cross-contamination. If an allergy is serious, please ask the restaurant.",
+      ),
+    h("p", { class: "error", role: "alert" }),
+    h(
+      "div",
+      { class: "actions" },
+      h("button", { onclick: () => el.close() }, "Not now"),
+      h(
+        "button",
+        {
+          class: "primary",
+          onclick: async (/** @type {any} */ e) => {
+            const button = e.currentTarget;
+            const error = el.querySelector(".error");
+            if (button.disabled) return;
+            // This id is used once. After any failure the user starts again from the cart.
+            button.disabled = true;
+            try {
+              const result = await api.placeOrder(preview.confirmation_id);
+              el.close();
+              if (result.result === "ADDITIONAL_CONFIRMATION_REQUIRED") reviewOrder(result.preview, true);
+              else {
+                toast(`Order placed with ${result.order.restaurant.name}.`);
+                openCart(false);
+                go("orders");
+                orderPlaced();
+              }
+            } catch (failure) {
+              const unknown = failure instanceof ApiError && (failure.status === 0 || failure.status >= 500);
+              error.textContent = unknown
+                ? "It is not clear whether the order went through. Check your orders before you try again."
+                : messageOf(failure);
+            }
+            await refresh();
+          },
+        },
+        `Place order for ${rupees(preview.total)}`,
+      ),
+    ),
+  );
+}
+
+export async function refresh() {
+  const mine = app.session;
+  if (!app.profile) return;
+  try {
+    const [c, o] = await Promise.all([api.cart(), api.orders()]);
+    if (mine !== app.session) return;
+    showCart(c);
+    showOrders(o);
+  } catch (e) {
+    if (mine === app.session) toast(messageOf(e));
+  }
+}
