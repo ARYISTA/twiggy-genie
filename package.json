@@ -1,0 +1,48 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check && node scripts/check-migrations.ts",
+    "db:migrate": "node --env-file-if-exists=.env packages/commerce/src/db/migrate.ts",
+    "data:fetch": "node scripts/fetch-data.ts",
+    "db:seed": "node --env-file-if-exists=.env scripts/seed.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "hygiene": "node scripts/check-hygiene.ts",
+    "test": "node scripts/test.ts",
+    "test:unit": "node scripts/test.ts --project unit",
+    "test:compat": "node scripts/test.ts --project compatibility",
+    "test:integration": "node scripts/test.ts --project integration"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@hono/node-server": "^2.1.13",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^10.17.0",
+    "fflate": "^0.8.4",
+    "hono": "^5.0.5",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

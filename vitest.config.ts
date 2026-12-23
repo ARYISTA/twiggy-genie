@@ -1,0 +1,9 @@
+import { defineConfig } from "vitest/config";
+
+const project = (name: string) => ({
+  test: { name, include: [`tests/${name}/**/*.test.ts`], hookTimeout: 60_000 },
+});
+
+export default defineConfig({
+  test: { projects: ["unit", "integration", "compatibility"].map(project) },
+});

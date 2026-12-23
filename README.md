@@ -1,0 +1,73 @@
+# Twiggy Genie
+
+Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
+
+Three pieces share one set of server-side safety rules:
+
+1. **Twiggy Commerce API**: restaurants, menus, carts, orders and an order-status simulator.
+2. **Twiggy MCP server**: eight tools over Streamable HTTP, authenticated per user.
+3. **Genie**: a web chat agent that uses the same MCP tools as external assistants.
+
+## Status
+
+| Phase                                         | State                       |
+| --------------------------------------------- | --------------------------- |
+| 0. Contract and assumptions                   | Done                        |
+| 1. Repository, database, migrations, seed, CI | Done                        |
+| 2. Commerce API                               | Not started                 |
+| 3. MCP server and `/api/eval/token`           | Not started                 |
+| 4. Genie agent                                | Not started                 |
+| 5. Web app and voice                          | Not started                 |
+| 6. Evaluations                                | Not started; no results yet |
+| 7. Release                                    | Not started                 |
+
+There is no server to run yet. Setup covers the database and tests.
+
+## Setup
+
+You need Node.js 24 or later and Docker.
+
+```bash
+npm install
+cp .env.example .env
+npm run data:fetch    # downloads the competition dataset and verifies its checksums
+npm run db:up         # PostgreSQL 17 on 127.0.0.1:54329
+npm run db:migrate
+npm run db:seed       # exactly 120 restaurants and 3,000 dishes; safe to repeat
+npm test
+```
+
+## Commands
+
+| Command                    | Purpose                                                       |
+| -------------------------- | ------------------------------------------------------------- |
+| `npm run test:unit`        | Pure logic, no database                                       |
+| `npm run test:integration` | Real PostgreSQL; each file creates and drops its own database |
+| `npm run test:compat`      | MCP SDK v2 with current, 2025-era and SDK v1 clients          |
+| `npm run db:generate`      | Create a migration after editing `schema.ts`                  |
+| `npm run db:check`         | Fail if the schema and migrations differ                      |
+| `npm run hygiene`          | Fail on secrets, dataset files or restricted material         |
+
+`npm run lint`, `typecheck` and `format:check` also run in CI.
+
+## Dataset
+
+The competition dataset has no licence or redistribution terms, so this repository does not include it.
+`npm run data:fetch` downloads it from the organisers' URL and checks each file's SHA-256.
+
+## Documents
+
+- [ARCHITECTURE.md](ARCHITECTURE.md)
+- [Competition contract](docs/CONTRACT.md)
+- [Assumptions](docs/ASSUMPTIONS.md)
+- [Threat model](docs/THREAT-MODEL.md)
+- [Evaluation plan](docs/EVALUATION.md)
+- [Roadmap](docs/ROADMAP.md)
+
+## Licence
+
+The original code in this repository is under the [MIT licence](LICENSE). That licence does **not** cover:
+
+- the India AI Open dataset, brief and other competition materials, which belong to their owners and are not included
+  here;
+- third-party packages, which keep their own licences.

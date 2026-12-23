@@ -1,0 +1,9 @@
+node_modules/
+coverage/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+# The competition dataset has no licence terms, so it is fetched, never committed.
+/data/

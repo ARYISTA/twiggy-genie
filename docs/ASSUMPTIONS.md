@@ -1,0 +1,56 @@
+# Assumptions
+
+Each entry says what the sources leave open and what we do about it. Nothing here is presented to users as real data.
+
+## Settled
+
+**A1. Totals.** The sources contain no delivery fee, tax or discount. The total is the sum of dish prices, in whole
+rupees.
+
+**A2. Addresses for eval users.** The token request has a city but no address. The default address is the average
+position of that city's restaurants in the dataset, labelled as a reference point and not as a real address.
+
+**A3. Restaurant availability.** Evidence from the dataset:
+
+- 9 restaurants have `is_open: false`. All 9 are posted as 10:00-23:00.
+- 12 restaurants are posted as 18:00-02:00, and all are `is_open: true`.
+- Every `is_open: true` restaurant is inside its posted hours only between 18:00 and 23:00.
+
+So the file is consistent with an evening snapshot, and `is_open: false` acts as a separate "closed" switch. The rule:
+
+- `is_open: false` never takes orders, as the dataset README requires.
+- Otherwise the restaurant must also be inside its posted hours, read from an injected clock in IST.
+- The clock defaults to a fixed 19:00 (`SERVICE_TIME`), where the result equals `is_open` for all 120 restaurants. A
+  test checks this. Real time would close every restaurant to tests run before 10:00.
+- `SERVICE_TIME=live` uses the real time. Quote expiry always uses real time.
+
+**A4. Diet.** `veg` allows only `veg_type: veg`. `eggetarian` adds `egg`. `jain` needs `veg_type: veg` and
+`jain_friendly: true`. `nonveg` allows everything.
+
+**A5. Allergens.** The dataset records seven: gluten, tree_nut, peanut, soy, dairy, egg and shellfish.
+
+- An empty list means "none of these seven are listed", never "safe". Replies must use that wording.
+- If a user declares any other allergy, such as fish or sesame, no dish can be verified, so ordering is refused with
+  that reason. For example, Fish Fry lists no allergens.
+- A dish without allergen data cannot be loaded or stored.
+- Chat can add restrictions for a request. Only profile settings can remove them.
+
+**A6. ₹2,000 rule.** "Above ₹2,000" means a total of ₹2,001 or more. It is checked separately from the budget.
+
+**A7. Dataset differences.** `spice_level` includes 0 (430 dishes), although the README says 1 to 5. "Spice House 7"
+from intent 6 does not exist, so Genie must say so and not silently pick another restaurant.
+
+## Approved for phase 2
+
+**B1. Delivery ETA.** ETA = prep time + travel time. Prep time is the slowest dish in the cart. Travel time is the
+straight-line distance from the restaurant to the delivery address at a simulated average of 25 km/h
+(`DELIVERY_SPEED_KMPH`), rounded up to a whole minute. The dataset has no roads, traffic or speeds, so every ETA is
+marked as simulated. The user's saved address is used first. A user without one gets the city reference point from A2.
+
+**B2. Budget.** The profile budget is a limit on each order's total. Only an explicit profile update can change it; no
+order or cart request can. An order over budget is refused with the reason, the amount over, and quantity or dish
+alternatives that fit. An order that is over budget and above ₹2,000 reports both. The ₹2,000 confirmation applies
+whatever the budget is. Intent 5 (budget ₹400, ten biryanis) is therefore refused, not forced to pass.
+
+**B3. Order simulator.** Status changes follow simulated prep and travel minutes, read from an injected clock.
+`SIMULATOR_SPEED` makes them happen faster for demos. The ETA shown to customers never uses that setting.
