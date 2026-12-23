@@ -9,6 +9,7 @@ Genie turns chat messages into calls to Twiggy's MCP tools. It runs on the serve
 | Which dish to suggest, when to ask, how to word a reply | The model                               |
 | Diet, allergies, budget, opening hours, delivery area   | The commerce services                   |
 | Whether the user agreed to an order                     | Code, from the user's own message       |
+| Whether the user agreed to replace the cart             | Code, from the user's own message       |
 | The confirmation id                                     | Code; the model never sees it           |
 | Items and total in a preview                            | Code, from the server's preview         |
 | Limits said in chat ("under 300", "allergic to soy")    | Code; they can only make rules stricter |
@@ -16,6 +17,19 @@ Genie turns chat messages into calls to Twiggy's MCP tools. It runs on the serve
 `place_order` is not offered to the model. After a preview, a message such as "yes" makes the server call it once through
 MCP, without asking a model. "Yes, but make it two" is not consent: it changes the cart and leads to a new preview.
 Above ₹2,000 a second yes is needed. If the answer to `place_order` is lost, Genie says so and does not try again.
+
+## Replacing a cart
+
+A cart holds one restaurant. When the model adds a dish from another one, code asks the user, in its own words, whether
+to replace the cart. The outcome is `awaiting_cart_replacement`.
+
+- Only a clear yes in the next message counts. "Yes, but make it two" and "yes, place the order" do not.
+- The question is stored in the user's conversation with the cart's id, its version, the new restaurant and the dish. It
+  expires after 10 minutes. The server refuses the change if the cart is different by then.
+- The yes replaces the cart and shows a preview. The order needs its own yes.
+- The model does not know the arguments `replace_cart` and `expected_cart`; they are dropped if it sends them.
+- The model cannot empty the cart first to avoid the question. The last dish stays until a new one is in the cart or the
+  turn ends, and it is removed only if the user's message asks for a removal or swap.
 
 ## Try it
 

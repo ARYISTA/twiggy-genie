@@ -12,13 +12,28 @@ const YES =
   /\b(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|proceed|haan|haanji|bilkul|go ahead|do it|place (it|order|the order|my order|this order)|kar do|kardo|kar dijiye|theek hai|thik hai)\b|हाँ|हां|ठीक है|कर दो/gu;
 const FILLER = /\b(please|pls|the|my|this|order|it|now|ji)\b|जी/gu;
 
-/** True only when the whole message says yes. "Yes, but make it two" and "yes?" are not consent. */
-export function isConsent(text: string): boolean {
+/** True only when the whole message is made of these words, with at least one that says yes. */
+function saysOnly(text: string, yes: RegExp, filler: RegExp): boolean {
   const said = words(text);
   if (!said || said.includes("?")) return false;
-  const rest = said.replace(YES, " ");
-  return rest !== said && rest.replace(FILLER, " ").trim() === "";
+  const rest = said.replace(yes, " ");
+  return rest !== said && rest.replace(filler, " ").trim() === "";
 }
+
+/** Agreement to an order. "Yes, but make it two" and "yes?" are not consent. */
+export const isConsent = (text: string): boolean => saysOnly(text, YES, FILLER);
+
+const REPLACE_YES =
+  /\b(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|proceed|haan|haanji|bilkul|go ahead|do it|replace|kar do|kardo|kar dijiye|theek hai|thik hai)\b|हाँ|हां|ठीक है|कर दो/gu;
+const REPLACE_FILLER = /\b(please|pls|the|my|this|it|now|ji|cart)\b|जी/gu;
+
+/** Agreement to replace the cart. Words about ordering, such as "place the order", answer another question. */
+export const agreesToReplace = (text: string): boolean => saysOnly(text, REPLACE_YES, REPLACE_FILLER);
+
+const REMOVE =
+  /\b(remove|delete|drop|discard|take (it|that|this|them) (off|out)|clear|empty|swap|replace|change|switch|instead|without|forget|never ?mind|don ?t (want|order|need)|do not (want|order|need)|hata|hatao|nikal|nikalo|badal|nahi|nahin)\b|हटा|निकाल|बदल/u;
+/** Whether the message can mean that a dish should leave the cart. */
+export const wantsToRemove = (text: string): boolean => REMOVE.test(words(text));
 
 const CANCEL = /\b(cancel|cancelled|call (it|the order) off|call off)\b|कैंसिल|रद्द/u;
 const NOT_CANCEL = /\b(don'?t|do not|never|mat|not) (\w+ ){0,2}cancel/i;

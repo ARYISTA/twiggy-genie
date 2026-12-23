@@ -46,6 +46,8 @@ export function compact(tool: string, result: Record<string, unknown>): unknown 
     }
     case "add_to_cart":
     case "view_cart": {
+      // A removal that waits is a note from the agent, not a cart.
+      if (!("items" in result)) return result;
       const r = result as unknown as Cart;
       return {
         restaurant: r.restaurant,

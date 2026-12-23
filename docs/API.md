@@ -19,7 +19,7 @@ Every route except `/health`, sign-up, login and `/api/eval/token` needs `Author
 | `GET /api/restaurants`          | `query`, `city`, `cuisine`, `veg_only`, `max_price`, `min_rating`, `max_eta_minutes`, `min_spice`, `max_spice`, `exclude_allergens` (comma-separated), `limit` | 200, matches and blocked dishes                                             |
 | `GET /api/restaurants/:id/menu` |                                                                                                                                                                | 200, dishes with `can_order` and reasons                                    |
 | `GET /api/cart`                 |                                                                                                                                                                | 200, cart with problems                                                     |
-| `POST /api/cart/items`          | `dish_id`, `quantity`, `mode` (`add` or `set`), `replace_cart`, `exclude_allergens`                                                                            | 200, cart                                                                   |
+| `POST /api/cart/items`          | `dish_id`, `quantity`, `mode` (`add` or `set`), `replace_cart`, `expected_cart`, `exclude_allergens`                                                           | 200, cart                                                                   |
 | `DELETE /api/cart`              |                                                                                                                                                                | 200, empty cart                                                             |
 | `POST /api/orders/preview`      | Optional `address_id`, `max_total`, `exclude_allergens`                                                                                                        | 200, `confirmation_id` and summary                                          |
 | `POST /api/orders`              | `confirmation_id`                                                                                                                                              | 201 `ORDER_PLACED`, or 200 `ADDITIONAL_CONFIRMATION_REQUIRED` with no order |
@@ -29,11 +29,11 @@ Every route except `/health`, sign-up, login and `/api/eval/token` needs `Author
 
 ## Genie
 
-| Method and path                              | Input  | Success                                                       |
-| -------------------------------------------- | ------ | ------------------------------------------------------------- |
-| `POST /api/genie/conversations`              |        | 201, `conversation_id`                                        |
-| `GET /api/genie/conversations/:id`           |        | 200, turns with their tool calls, and `awaiting_confirmation` |
-| `POST /api/genie/conversations/:id/messages` | `text` | 200, server-sent events; see [GENIE.md](GENIE.md#events)      |
+| Method and path                              | Input  | Success                                                                                   |
+| -------------------------------------------- | ------ | ----------------------------------------------------------------------------------------- |
+| `POST /api/genie/conversations`              |        | 201, `conversation_id`                                                                    |
+| `GET /api/genie/conversations/:id`           |        | 200, turns with their tool calls, `awaiting_confirmation` and `awaiting_cart_replacement` |
+| `POST /api/genie/conversations/:id/messages` | `text` | 200, server-sent events; see [GENIE.md](GENIE.md#events)                                  |
 
 ## Errors
 

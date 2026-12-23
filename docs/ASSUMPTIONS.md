@@ -61,24 +61,26 @@ travel. The two percentages are our own.
 
 The sources do not cover these. Each can be changed in one place.
 
-| Id  | Choice                                                                                                                                                       |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| C1  | A restaurant delivers only within its own city; the commerce service enforces it. Search and menus work across cities and mark those dishes as not orderable |
-| C2  | A cart holds dishes from one restaurant. Replacing them needs `replace_cart: true`                                                                           |
-| C3  | At most 50 of one dish                                                                                                                                       |
-| C4  | A confirmation id lasts 10 minutes (`QUOTE_TTL_MINUTES`). A new preview replaces the previous one                                                            |
-| C5  | An order can be cancelled only before PREPARING                                                                                                              |
-| C6  | A saved address must be within 50 km of the city reference point, so its coordinates match its city                                                          |
-| C7  | Common words map to recorded allergens: "nuts" means peanut and tree nut, "milk" dairy, "prawn" shellfish                                                    |
-| C8  | A cart may go over budget and lists the problem. It cannot be previewed or ordered                                                                           |
-| C9  | `track_order` without an id shows the user's most recent order                                                                                               |
+| Id  | Choice                                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1  | A restaurant delivers only within its own city; the commerce service enforces it. Search and menus work across cities and mark those dishes as not orderable  |
+| C2  | A cart holds dishes from one restaurant. Replacing them needs `replace_cart: true`. `expected_cart` makes a change fail if the cart is no longer the same one |
+| C3  | At most 50 of one dish                                                                                                                                        |
+| C4  | A confirmation id lasts 10 minutes (`QUOTE_TTL_MINUTES`). A new preview replaces the previous one                                                             |
+| C5  | An order can be cancelled only before PREPARING                                                                                                               |
+| C6  | A saved address must be within 50 km of the city reference point, so its coordinates match its city                                                           |
+| C7  | Common words map to recorded allergens: "nuts" means peanut and tree nut, "milk" dairy, "prawn" shellfish                                                     |
+| C8  | A cart may go over budget and lists the problem. It cannot be previewed or ordered                                                                            |
+| C9  | `track_order` without an id shows the user's most recent order                                                                                                |
 
 ## Choices made while building phase 4
 
-| Id  | Choice                                                                                                                                                   |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| G1  | Consent is a message that says only yes, in English, Hinglish or Hindi, directly after a preview. Anything else needs a new preview                      |
-| G2  | "Under ₹300" in chat limits each search price and the order total until an order is placed. A new amount replaces it. It never raises the profile budget |
-| G3  | "Allergic to soy" or "no peanuts" in chat applies to the whole conversation. A diet mentioned only in chat is left to the model                          |
-| G4  | Genie cancels an order only when the user's message asks for it                                                                                          |
-| G5  | `gemini-2.5-flash` was replaced: Google's documentation says it has been routed to `gemini-3.5-flash-lite` since 2026-12-01, so that name is the default |
+| Id  | Choice                                                                                                                                                                               |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| G1  | Consent is a message that says only yes, in English, Hinglish or Hindi, directly after a preview. Anything else needs a new preview                                                  |
+| G2  | "Under ₹300" in chat limits each search price and the order total until an order is placed. A new amount replaces it. It never raises the profile budget                             |
+| G3  | "Allergic to soy" or "no peanuts" in chat applies to the whole conversation. A diet mentioned only in chat is left to the model                                                      |
+| G4  | Genie cancels an order only when the user's message asks for it                                                                                                                      |
+| G6  | Genie replaces a cart from another restaurant only after a separate yes, within 10 minutes and while the cart is unchanged. The yes adds the one dish that was named in the question |
+| G7  | Genie removes the last dish of a cart only when the user's message asks for a removal or swap                                                                                        |
+| G5  | `gemini-2.5-flash` was replaced: Google's documentation says it has been routed to `gemini-3.5-flash-lite` since 2026-12-01, so that name is the default                             |

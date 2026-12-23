@@ -37,6 +37,7 @@ export async function getConversation(ctx: Commerce, userId: string, id: string)
   return {
     conversation_id: id,
     awaiting_confirmation: row.state.pending !== null,
+    awaiting_cart_replacement: Boolean(row.state.replacement),
     turns: turns.map((t) => ({ user: t.userText, reply: t.reply, trace: t.trace as TraceEntry[] })),
   };
 }
@@ -57,8 +58,8 @@ export function historyFor(turns: readonly { userText: string; messages: unknown
 }
 
 /**
- * Reserves the conversation for one message. The preview waiting for a yes is taken out at the same moment, so it can
- * be confirmed once at most, even if the server stops halfway.
+ * Reserves the conversation for one message. A preview or question waiting for a yes is taken out at the same moment,
+ * so it can be confirmed once at most, even if the server stops halfway.
  */
 async function claim(ctx: Commerce, userId: string, id: string, limits: AgentLimits) {
   return ctx.db.transaction(async (tx) => {
@@ -72,7 +73,7 @@ async function claim(ctx: Commerce, userId: string, id: string, limits: AgentLim
     const busyUntil = new Date(now.getTime() + limits.turnTimeoutMs + 60_000);
     await tx
       .update(conversations)
-      .set({ busyUntil, state: { ...row.state, pending: null } })
+      .set({ busyUntil, state: { ...row.state, pending: null, replacement: null } })
       .where(eq(conversations.id, id));
     return { state: row.state, busyUntil };
   });
@@ -108,6 +109,7 @@ export async function sendMessage(
           state,
           text,
           limits,
+          now: ctx.now(),
           emit,
         });
       } finally {

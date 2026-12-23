@@ -1,5 +1,12 @@
 import { and, count, eq, sql } from "drizzle-orm";
-import { type AddToCartInput, addToCartInputSchema, type Cart, MAX_QUANTITY } from "@twiggy/contracts";
+import type { z } from "zod";
+import {
+  type AddToCartInput,
+  addToCartInputSchema,
+  type Cart,
+  MAX_QUANTITY,
+  type otherRestaurantSchema,
+} from "@twiggy/contracts";
 import {
   alsoAvoiding,
   type Commerce,
@@ -47,6 +54,15 @@ export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInpu
     const { dish, restaurant } = found;
 
     let cart = await activeCart(tx, userId);
+    const expected = input.expected_cart;
+    if (
+      expected &&
+      (cart?.id !== expected.cart_id ||
+        cart.version !== expected.version ||
+        restaurant.id !== expected.restaurant_id)
+    ) {
+      throw new CommerceError("CART_CHANGED", "The cart is no longer the one this change was meant for.");
+    }
     const [line] = cart
       ? await tx
           .select()
@@ -73,10 +89,20 @@ export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInpu
     cart ??= (await tx.insert(carts).values({ userId, version: 0 }).returning())[0]!;
     if (cart.restaurantId && cart.restaurantId !== restaurant.id) {
       if (!input.replace_cart) {
+        const [current] = await tx
+          .select({ id: restaurants.id, name: restaurants.name })
+          .from(restaurants)
+          .where(eq(restaurants.id, cart.restaurantId));
         throw new CommerceError(
           "CART_HAS_OTHER_RESTAURANT",
           "The cart has dishes from another restaurant. Ask the user before replacing it.",
-          { restaurant_id: cart.restaurantId },
+          {
+            cart_id: cart.id,
+            version: cart.version,
+            restaurant: current!,
+            new_restaurant: { id: restaurant.id, name: restaurant.name },
+            dish_name: dish.name,
+          } satisfies z.infer<typeof otherRestaurantSchema>,
         );
       }
       await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));

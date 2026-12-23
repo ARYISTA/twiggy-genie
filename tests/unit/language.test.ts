@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { foodsToAvoid, isConsent, spendingLimit, wantsToCancel } from "../../packages/genie/src/language.ts";
+import {
+  agreesToReplace,
+  foodsToAvoid,
+  isConsent,
+  spendingLimit,
+  wantsToCancel,
+  wantsToRemove,
+} from "../../packages/genie/src/language.ts";
 
 describe("consent", () => {
   it.each([
@@ -38,6 +45,49 @@ describe("consent", () => {
     "yes no",
     "wait",
   ])("does not accept %j", (text) => expect(isConsent(text)).toBe(false));
+});
+
+describe("replacing the cart", () => {
+  it.each([
+    "yes",
+    "Yes, replace it",
+    "replace the cart",
+    "ok",
+    "haan ji",
+    "haan, kar do",
+    "हाँ",
+    "yes please",
+  ])("accepts %j", (text) => expect(agreesToReplace(text)).toBe(true));
+  it.each([
+    "",
+    "no",
+    "yes?",
+    "replace it?",
+    "yes but make it two",
+    "don't replace it",
+    "yes, place the order",
+    "place it",
+    "confirm the order",
+    "replace it with a pizza",
+    "yes and add a lassi",
+    "cart",
+    "nahi",
+    "irreplaceable",
+  ])("does not accept %j", (text) => expect(agreesToReplace(text)).toBe(false));
+  it("is not consent to an order", () => expect(isConsent("yes, replace it")).toBe(false));
+});
+
+describe("removing", () => {
+  it.each([
+    "remove the dosa",
+    "Swap it for an idli",
+    "I don't want the dosa",
+    "dosa hata do",
+    "clear my cart",
+  ])("recognises %j", (text) => expect(wantsToRemove(text)).toBe(true));
+  it.each(["a pizza please", "yes", "make it two", "add an idli"])("ignores %j", (text) =>
+    expect(wantsToRemove(text)).toBe(false),
+  );
 });
 
 describe("cancelling", () => {

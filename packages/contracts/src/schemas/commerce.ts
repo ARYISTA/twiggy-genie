@@ -185,6 +185,15 @@ export type MenuResult = z.infer<typeof menuResultSchema>;
 
 // Cart
 
+/** Details of `CART_HAS_OTHER_RESTAURANT`: what would be replaced, read while the cart was locked. */
+export const otherRestaurantSchema = z.object({
+  cart_id: z.uuid(),
+  version: z.number().int(),
+  restaurant: z.object({ id: restaurantId, name: z.string() }),
+  new_restaurant: z.object({ id: restaurantId, name: z.string() }),
+  dish_name: z.string(),
+});
+
 export const addToCartInputSchema = z.strictObject({
   dish_id: dishId.describe("Dish id, such as D0001."),
   quantity: z
@@ -204,6 +213,14 @@ export const addToCartInputSchema = z.strictObject({
     .boolean()
     .default(false)
     .describe("A cart holds one restaurant. True empties it first. Use only after the user agrees."),
+  expected_cart: z
+    .strictObject({
+      cart_id: z.uuid(),
+      version: z.number().int().min(0),
+      restaurant_id: restaurantId.describe("The restaurant of the dish."),
+    })
+    .optional()
+    .describe("Changes nothing and fails with CART_CHANGED unless the cart is still exactly this one."),
   exclude_allergens: extraAllergens,
 });
 export type AddToCartInput = z.input<typeof addToCartInputSchema>;

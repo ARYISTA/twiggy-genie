@@ -59,6 +59,7 @@ exports[`tool list > keeps the published input and output schemas stable 1`] = `
       "quantity",
       "mode",
       "replace_cart",
+      "expected_cart",
       "exclude_allergens",
     ],
     "name": "add_to_cart",

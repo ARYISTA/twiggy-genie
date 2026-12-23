@@ -307,10 +307,25 @@ export const orderEvents = pgTable(
 
 // Genie conversations
 
+/**
+ * A yes to this replaces one cart, in one version, with one dish of one restaurant. It belongs to one conversation,
+ * and so to one user.
+ */
+export type CartReplacement = {
+  cartId: string;
+  version: number;
+  restaurantId: string;
+  /** The model's arguments for `add_to_cart`, as they were when the user was asked. */
+  add: Record<string, unknown>;
+  expiresAt: string;
+};
+
 /** What code, not the model, must remember between two messages. */
 export type ConversationState = {
   /** The preview shown in the last reply. Only the very next message can confirm it. */
   pending: { confirmationId: string; total: number } | null;
+  /** The question whether to replace the cart, asked in the last reply. Missing in older conversations. */
+  replacement?: CartReplacement | null;
   /** Limits the user gave in chat. They only make the profile's limits stricter. */
   spendingLimit: number | null;
   avoid: string[];

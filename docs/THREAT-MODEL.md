@@ -17,6 +17,7 @@ Not trusted: restaurant and dish text, model output, tool arguments, and anythin
 | T10 | Cross-site requests or DNS rebinding                        | The API accepts only bearer tokens, never cookies; `/mcp` checks host and origin                                 | Done                          |
 | T11 | Runaway model cost                                          | 8 steps, 1,024 tokens a step, 2 minutes a message, 10 messages a minute per user; own daily limit                | Done                          |
 | T14 | Password guessing                                           | scrypt hashes; 20 attempts a minute per network address; same error for unknown emails                           | Done                          |
+| T15 | Model throws away the user's cart                           | Genie asks first; code recognises the yes, and the server compares cart id, version and restaurant under a lock  | Done                          |
 | T12 | Secrets, dataset or restricted material published           | `npm run hygiene` in CI; dataset is never committed                                                              | Done                          |
 | T13 | Altered dataset download                                    | SHA-256 check for every file                                                                                     | Done                          |
 
@@ -25,7 +26,7 @@ Not trusted: restaurant and dish text, model output, tool arguments, and anythin
 - Chat text and dish data go to the chosen model provider. Google may use free-tier content to improve its products.
   Genie does not send street addresses, coordinates, tokens or email addresses, unless the user types them.
 
-- An external assistant could call `preview_order` and `place_order` without asking its user. The server can require
+- An external assistant could call `preview_order` and `place_order`, or set `replace_cart`, without asking its user. The server can require
   separate steps, but it cannot prove that a person approved them.
 - Login limits are counted in memory by network address. Behind a proxy, all users may share one address, so this must
   be configured for the chosen host in phase 7.
