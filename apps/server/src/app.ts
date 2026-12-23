@@ -11,10 +11,12 @@ import { authRoutes } from "./api/routes/auth.ts";
 import { cartRoutes } from "./api/routes/cart.ts";
 import { evalRoutes } from "./api/routes/eval.ts";
 import { genieRoutes } from "./api/routes/genie.ts";
+import { optionRoutes } from "./api/routes/options.ts";
 import { orderRoutes } from "./api/routes/orders.ts";
 import { profileRoutes } from "./api/routes/profile.ts";
 import { restaurantRoutes } from "./api/routes/restaurants.ts";
 import { createMcpEndpoint } from "./mcp/server.ts";
+import { webRoutes } from "./web.ts";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const AUTH_ATTEMPTS_PER_MINUTE = 20;
@@ -47,6 +49,9 @@ export function createApp(ctx: Commerce, { clientKey, allowedHosts, llm }: Optio
     await ctx.db.execute("select 1");
     return c.json({ status: "ok" });
   });
+
+  app.route("/", webRoutes());
+  app.route("/api/options", optionRoutes(ctx, Boolean(llm)));
 
   const perMinute = (limit: number) => rateLimit({ limit, windowMs: 60_000, keyOf: clientKey, now: ctx.now });
   app.use("/api/auth/*", perMinute(AUTH_ATTEMPTS_PER_MINUTE));

@@ -12,8 +12,10 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    "allowJs": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["apps", "evals", "packages", "scripts", "tests", "*.ts"]
+  "include": ["apps", "evals", "packages", "scripts", "tests", "*.ts"],
+  "exclude": ["node_modules", "data", "apps/web"]
 }

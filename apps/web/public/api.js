@@ -1,0 +1,174 @@
+// Talks to the Twiggy API. No page code here, so the tests run the same file against the real server.
+
+/**
+ * @import * as Contracts from "@twiggy/contracts"
+ * @typedef {{ genie: boolean, diets: Contracts.Diet[], allergens: string[], cities: { name: Contracts.City, lat: number, lng: number }[] }} Options
+ * @typedef {{ conversation_id: string, awaiting_confirmation: boolean, awaiting_cart_replacement: boolean, turns: { user: string, reply: string, trace: Contracts.TraceEntry[] }[] }} Conversation
+ */
+
+export class ApiError extends Error {
+  /**
+   * @param {number} status 0 when no answer arrived, so the request may or may not have worked
+   * @param {string} code
+   * @param {string} message
+   * @param {unknown} [details]
+   */
+  constructor(status, code, message, details) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/**
+ * Reads server-sent events, also when one arrives in several pieces.
+ * @param {ReadableStream<Uint8Array>} body
+ * @returns {AsyncGenerator<any>}
+ */
+export async function* readEvents(body) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let rest = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      rest += done ? decoder.decode() : decoder.decode(value, { stream: true });
+      const parts = rest.split(/\r?\n\r?\n/);
+      rest = parts.pop() ?? "";
+      if (done && rest.trim()) parts.push(rest);
+      for (const part of parts) {
+        const data = part
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (data) yield JSON.parse(data);
+      }
+      if (done) return;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/**
+ * @param {{ fetch?: (path: string, init: RequestInit) => Response | Promise<Response>, token?: string | null, onSignedOut?: () => void }} [options]
+ */
+export function createClient({
+  fetch: send = (path, init) => fetch(path, init),
+  token = null,
+  onSignedOut,
+} = {}) {
+  let bearer = token;
+
+  /** @param {string} method @param {string} path @param {unknown} [body] */
+  async function open(method, path, body) {
+    /** @type {Record<string, string>} */
+    const headers = {};
+    if (bearer) headers.Authorization = `Bearer ${bearer}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    let response;
+    try {
+      response = await send(path, {
+        method,
+        headers,
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      });
+    } catch {
+      throw new ApiError(0, "NETWORK", "No answer from the server. Check your connection.");
+    }
+    if (response.ok) return response;
+    const error = (await response.json().catch(() => null))?.error;
+    // A wrong password also gives 401, but then there is no session to end.
+    if (response.status === 401 && bearer) {
+      bearer = null;
+      onSignedOut?.();
+    }
+    throw new ApiError(
+      response.status,
+      error?.code ?? "INTERNAL",
+      error?.message ?? "Something went wrong. Try again.",
+      error?.details,
+    );
+  }
+  /** @param {string} method @param {string} path @param {unknown} [body] @returns {Promise<any>} */
+  const call = async (method, path, body) => {
+    const text = await (await open(method, path, body)).text();
+    return text ? JSON.parse(text) : null;
+  };
+  /** @param {string} path @param {unknown} body */
+  const start = async (path, body) => {
+    bearer = null;
+    bearer = (await call("POST", path, body)).token;
+    return /** @type {string} */ (bearer);
+  };
+
+  return {
+    /** @returns {Promise<Options>} */
+    options: () => call("GET", "/api/options"),
+    /** @param {Contracts.SignupInput} input */
+    signUp: (input) => start("/api/auth/signup", input),
+    /** @param {string} email @param {string} password */
+    logIn: (email, password) => start("/api/auth/login", { email, password }),
+    /** A new user without an email, as the competition's test token gives. @param {Contracts.ProfileInput} profile */
+    tryOut: (profile) => start("/api/eval/token", profile),
+    async logOut() {
+      await call("POST", "/api/auth/logout").catch(() => {});
+      bearer = null;
+    },
+    /** @returns {Promise<Contracts.Profile>} */
+    profile: () => call("GET", "/api/profile"),
+    /** @param {Contracts.ProfileUpdate} change @returns {Promise<Contracts.Profile>} */
+    updateProfile: (change) => call("PATCH", "/api/profile", change),
+    /** @param {Contracts.AddressInput} address @returns {Promise<Contracts.Address>} */
+    addAddress: (address) => call("POST", "/api/profile/addresses", address),
+    /** @returns {Promise<Contracts.Cart>} */
+    cart: () => call("GET", "/api/cart"),
+    /**
+     * Refused by the server if the cart is not the one that the user sees.
+     * @param {Contracts.Cart} cart @param {string} dish_id @param {number} quantity
+     * @returns {Promise<Contracts.Cart>}
+     */
+    setQuantity: (cart, dish_id, quantity) =>
+      call("POST", "/api/cart/items", {
+        dish_id,
+        quantity,
+        mode: "set",
+        expected_cart: { cart_id: cart.cart_id, version: cart.version },
+      }),
+    /** @returns {Promise<Contracts.Cart>} */
+    clearCart: () => call("DELETE", "/api/cart"),
+    /** @returns {Promise<Contracts.Preview>} */
+    preview: () => call("POST", "/api/orders/preview", {}),
+    /** @param {string} confirmation_id @returns {Promise<Contracts.PlaceOrderResult>} */
+    placeOrder: (confirmation_id) => call("POST", "/api/orders", { confirmation_id }),
+    /** @returns {Promise<Contracts.Order[]>} */
+    orders: async () => (await call("GET", "/api/orders")).orders,
+    /** @param {string} id @returns {Promise<Contracts.Order>} */
+    cancelOrder: (id) => call("POST", `/api/orders/${encodeURIComponent(id)}/cancel`),
+    /** @returns {Promise<string>} */
+    startChat: async () => (await call("POST", "/api/genie/conversations")).conversation_id,
+    /** @param {string} id @returns {Promise<Conversation>} */
+    chat: (id) => call("GET", `/api/genie/conversations/${encodeURIComponent(id)}`),
+    /**
+     * Sends a message once and yields Genie's events. It is never sent again by itself: it may have placed an order.
+     * @param {string} id @param {string} text
+     * @returns {AsyncGenerator<Contracts.GenieEvent>}
+     */
+    async *say(id, text) {
+      const path = `/api/genie/conversations/${encodeURIComponent(id)}/messages`;
+      const response = await open("POST", path, { text });
+      let finished = false;
+      try {
+        for await (const event of readEvents(/** @type {ReadableStream<Uint8Array>} */ (response.body))) {
+          finished = event.type === "done" || event.type === "error";
+          yield event;
+        }
+      } catch {
+        // Handled below.
+      }
+      if (!finished) throw new ApiError(0, "NETWORK", "The connection was lost before Genie finished.");
+    },
+  };
+}

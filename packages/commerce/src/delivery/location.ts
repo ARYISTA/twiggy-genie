@@ -1,6 +1,6 @@
 import { avg, desc, eq } from "drizzle-orm";
-import { type City, citySchema } from "@twiggy/contracts";
-import type { Executor, User } from "../context.ts";
+import { CITIES, type City, citySchema } from "@twiggy/contracts";
+import type { Commerce, Executor, User } from "../context.ts";
 import { addresses, restaurants } from "../db/schema.ts";
 import type { Point } from "./eta.ts";
 
@@ -15,6 +15,11 @@ export async function cityReference(db: Executor, city: string): Promise<Point> 
     .where(eq(restaurants.city, city));
   if (!row?.lat || !row.lng) throw new Error(`No restaurants in ${city}. Has the catalogue been seeded?`);
   return { lat: Number(Number(row.lat).toFixed(4)), lng: Number(Number(row.lng).toFixed(4)) };
+}
+
+/** The reference point of every city, for an address without exact coordinates. */
+export async function cityCentres({ db }: Commerce): Promise<({ name: City } & Point)[]> {
+  return Promise.all(CITIES.map(async (name) => ({ name, ...(await cityReference(db, name)) })));
 }
 
 /** The default saved address, then any saved address, then the reference point of the profile city. */

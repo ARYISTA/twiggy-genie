@@ -4,6 +4,7 @@ export * from "./catalog/availability.ts";
 export * from "./catalog/catalog.ts";
 export type { Commerce } from "./context.ts";
 export * from "./db/client.ts";
+export { cityCentres } from "./delivery/location.ts";
 export * as schema from "./db/schema.ts";
 export * from "./errors.ts";
 export * from "./orders/orders.ts";
