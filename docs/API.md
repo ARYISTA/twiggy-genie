@@ -4,11 +4,12 @@ JSON over HTTP. The request and response shapes are Zod schemas in
 [`packages/contracts/src/schemas/commerce.ts`](../packages/contracts/src/schemas/commerce.ts), and the MCP tools use the
 same ones. Unknown fields are rejected. Money is in whole rupees.
 
-Every route except `/health`, sign-up, login and `/api/eval/token` needs `Authorization: Bearer <token>`. Tokens last 7 days.
+Every route except `/health`, `/api/options`, sign-up, login and `/api/eval/token` needs `Authorization: Bearer <token>`. Tokens last 7 days.
 
 | Method and path                 | Input                                                                                                                                                                       | Success                                                                     |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `GET /health`                   |                                                                                                                                                                             | 200                                                                         |
+| `GET /api/options`              |                                                                                                                                                                             | 200, diets, allergens and cities for a form, and whether Genie is on        |
 | `POST /api/auth/signup`         | `email`, `password` (10 or more characters), `diet`, `allergens`, `city`, optional `budget`, `address`                                                                      | 201, token                                                                  |
 | `POST /api/auth/login`          | `email`, `password`                                                                                                                                                         | 200, token                                                                  |
 | `POST /api/eval/token`          | `diet`, `allergens`, `city`, optional `budget`                                                                                                                              | 200, only `token`, for a new user                                           |
@@ -26,6 +27,8 @@ Every route except `/health`, sign-up, login and `/api/eval/token` needs `Author
 | `GET /api/orders`               |                                                                                                                                                                             | 200, the 20 latest orders                                                   |
 | `GET /api/orders/:id`           |                                                                                                                                                                             | 200, order with status history                                              |
 | `POST /api/orders/:id/cancel`   |                                                                                                                                                                             | 200, cancelled order                                                        |
+
+The same server sends the web app at `/`.
 
 ## Genie
 

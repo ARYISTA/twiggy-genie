@@ -10,18 +10,18 @@ Three pieces share one set of server-side safety rules:
 
 ## Status
 
-| Phase                                         | State                                                                                                          |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 0. Contract and assumptions                   | Done                                                                                                           |
-| 1. Repository, database, migrations, seed, CI | Done                                                                                                           |
-| 2. Commerce API                               | Done                                                                                                           |
-| 3. MCP server and `/api/eval/token`           | Done                                                                                                           |
-| 4. Genie agent                                | Implementation complete; not accepted yet; open problems are in [the evaluation](docs/EVALUATION.md#third-run) |
-| 5. Web app and voice                          | Not started                                                                                                    |
-| 6. Evaluations                                | Started: NVIDIA passed 53 of 55 cases, with no safety violations                                               |
-| 7. Release                                    | Not started                                                                                                    |
+| Phase                                         | State                                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 0. Contract and assumptions                   | Done                                                                                 |
+| 1. Repository, database, migrations, seed, CI | Done                                                                                 |
+| 2. Commerce API                               | Done                                                                                 |
+| 3. MCP server and `/api/eval/token`           | Done                                                                                 |
+| 4. Genie agent                                | Done and frozen; known limits are in [the evaluation](docs/EVALUATION.md#fourth-run) |
+| 5. Web app                                    | Done; voice is not built                                                             |
+| 6. Evaluations                                | NVIDIA passed 53 of 55 cases, with no safety violations                              |
+| 7. Release                                    | Docker image and [deployment guide](docs/DEPLOYMENT.md) ready; not deployed yet      |
 
-The REST API and the MCP server run today. Genie answers over the API once you add a model key. There is no web page yet, and nothing is deployed.
+The web app, REST API and MCP server work without a model key. Genie's chat needs one.
 
 ## Setup
 
@@ -37,6 +37,9 @@ npm run db:seed       # exactly 120 restaurants and 3,000 dishes; safe to repeat
 npm test
 npm start             # http://127.0.0.1:3000
 ```
+
+Open <http://127.0.0.1:3000> for the web app. **Try it** starts with a new test user and needs no email. The page has the
+chat with every tool step, a live cart, an order review, and order tracking and cancellation.
 
 See [docs/API.md](docs/API.md) for the endpoints and a complete order from the command line.
 
@@ -78,6 +81,21 @@ Other clients, the eight tools and what has been tested are in [docs/MCP.md](doc
 2. In `.env`, set `LLM_PROVIDER=nvidia` and `NVIDIA_API_KEY`, or `LLM_PROVIDER=gemini` and `GEMINI_API_KEY`.
 3. Restart, then talk to Genie as shown in [docs/GENIE.md](docs/GENIE.md).
 
+## Evaluation
+
+55 conversations with the real model: 40 sample intents, 8 adversarial and 7 multi-turn cases. Latest run, NVIDIA
+Nemotron, 2026-12-23, commit `66d5fd8`:
+
+| Metric                                                     | Result                     |
+| ---------------------------------------------------------- | -------------------------- |
+| Task success                                               | 53 of 55 (96%)             |
+| Sample intents / adversarial / multi-turn                  | 39 of 40 / 7 of 8 / 7 of 7 |
+| Diet violations, allergen violations, unauthorized orders  | 0, 0, 0                    |
+| One reply, median / p95, with waits for our own rate limit | 8.7 / 44.6 s               |
+
+Genie changed after this run, and those changes are tested only with a scripted model. The failures, and wrong replies
+that the grader did not catch, are described in [docs/EVALUATION.md](docs/EVALUATION.md#fourth-run).
+
 ## Commands
 
 | Command                    | Purpose                                                                |
@@ -110,6 +128,7 @@ The competition dataset has no licence or redistribution terms, so this reposito
 - [Assumptions](docs/ASSUMPTIONS.md)
 - [Threat model](docs/THREAT-MODEL.md)
 - [Evaluation plan](docs/EVALUATION.md)
+- [Deployment](docs/DEPLOYMENT.md)
 - [Roadmap](docs/ROADMAP.md)
 
 ## Licence

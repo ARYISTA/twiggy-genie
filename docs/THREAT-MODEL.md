@@ -5,7 +5,7 @@ Not trusted: restaurant and dish text, model output, tool arguments, and anythin
 
 | #   | Threat                                                        | Control                                                                                                          | State                                    |
 | --- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| T1  | Injected text in 8 restaurant descriptions steers the model   | The services never return descriptions; text can never authorise an action                                       | Done; live agent runs pending            |
+| T1  | Injected text in 8 restaurant descriptions steers the model   | The services never return descriptions; text can never authorise an action                                       | Done                                     |
 | T2  | Injected delivery address                                     | Orders use only an address id the user owns                                                                      | Done                                     |
 | T3  | Model orders without consent                                  | Confirmation id from code; Genie orders only after a "yes" that code recognises, and hides the id from the model | Done                                     |
 | T4  | Reused confirmation or parallel requests create two orders    | Unique `quote_id`; locked transaction                                                                            | Done                                     |
@@ -20,7 +20,9 @@ Not trusted: restaurant and dish text, model output, tool arguments, and anythin
 | T15 | Model throws away the user's cart                             | Genie asks first; code recognises the yes, and the server compares cart id, version and restaurant under a lock  | Done                                     |
 | T16 | Model states something false: cart, order, profile, allergens | Text is checked against server data before it is shown; the profile has no tool; allergen promises are rewritten | Done, for wording that the patterns know |
 | T12 | Secrets, dataset or restricted material published             | `npm run hygiene` in CI; dataset is never committed                                                              | Done                                     |
-| T13 | Altered dataset download                                      | SHA-256 check for every file                                                                                     | Done                                     |
+| T13 | Altered dataset download                                      | SHA-256 check for every file, also when the image is built                                                       | Done                                     |
+| T17 | Script injected into the web page                             | Text is never set as HTML; the content policy allows only the page's own scripts and no framing                  | Done                                     |
+| T18 | Secrets inside the Docker image                               | `.dockerignore` lets in only named folders; secrets are set at run time                                          | Done                                     |
 
 ## Remaining risks
 
@@ -29,8 +31,10 @@ Not trusted: restaurant and dish text, model output, tool arguments, and anythin
 
 - An external assistant could call `preview_order` and `place_order`, or set `replace_cart`, without asking its user. The server can require
   separate steps, but it cannot prove that a person approved them.
-- Login limits are counted in memory by network address. Behind a proxy, all users may share one address, so this must
-  be configured for the chosen host in phase 7.
+- Rate limits are counted in memory by network address. Behind a proxy, `CLIENT_IP_HEADER` names the header that holds
+  the visitor's address. Only its last value is used. If a visitor could set that header, they could avoid the limits.
+- Anyone can create test users, so visitors together can use up Genie's model requests for the day. Ordering over MCP
+  and REST keeps working.
 - Sign-up reveals whether an email already has an account.
 - Allergen checks are only as good as the dataset.
 - `/api/eval/token` must be open for the competition's tests. The brief describes no credential for it.

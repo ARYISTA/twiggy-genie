@@ -1,6 +1,6 @@
 # Architecture
 
-The commerce engine, REST API, MCP server and Genie agent exist today. Parts marked _planned_ describe the agreed design.
+One server holds the web page, REST API, MCP server and Genie.
 
 ```text
 External assistants ──┐
@@ -11,26 +11,28 @@ Web app and API clients ───────────────► /api/* 
 
 ## Decisions
 
-| Decision                                          | Reason                                                                                                  |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| One Node.js process with modules                  | Simple to run and deploy; no queue, cache or extra service                                              |
-| Rules only in `packages/commerce`                 | REST, MCP and Genie cannot apply different rules                                                        |
-| Genie uses the MCP endpoint with the user's token | It gets the same contract and limits as Claude or Cursor. Requests go to the handler inside the process |
-| Two model providers behind one interface          | Free quotas differ and models disappear; the agent does not know which one answers                      |
-| PostgreSQL with Drizzle                           | Row locks and constraints protect orders during concurrent requests                                     |
-| MCP TypeScript SDK v2, stateless                  | Serves the 2026-07-28 revision and 2025-era clients from one endpoint. Proven in `tests/compatibility`  |
-| TypeScript run directly by Node.js 24             | No server build step                                                                                    |
+| Decision                                               | Reason                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| One Node.js process with modules                       | Simple to run and deploy; no queue, cache or extra service                                              |
+| Rules only in `packages/commerce`                      | REST, MCP and Genie cannot apply different rules                                                        |
+| Genie uses the MCP endpoint with the user's token      | It gets the same contract and limits as Claude or Cursor. Requests go to the handler inside the process |
+| Two model providers behind one interface               | Free quotas differ and models disappear; the agent does not know which one answers                      |
+| PostgreSQL with Drizzle                                | Row locks and constraints protect orders during concurrent requests                                     |
+| MCP TypeScript SDK v2, stateless                       | Serves the 2026-07-28 revision and 2025-era clients from one endpoint. Proven in `tests/compatibility`  |
+| TypeScript run directly by Node.js 24                  | No server build step                                                                                    |
+| Web page without a framework or build                  | One screen; the server sends the files as they are, with a policy that allows only its own scripts      |
+| New database connections are retried, statements never | A free database sleeps. Repeating a statement could repeat an order                                     |
 
 ## Modules
 
-| Path                 | Role                                                                               | State                      |
-| -------------------- | ---------------------------------------------------------------------------------- | -------------------------- |
-| `packages/contracts` | Zod schemas and error codes shared by REST and MCP                                 | Done                       |
-| `packages/commerce`  | All rules: accounts, search, policy, pricing, ETA, cart, quotes, orders, simulator | Done                       |
-| `apps/server`        | Hono: `/api`, `/mcp` and `/api/genie`                                              | Done                       |
-| `packages/genie`     | Agent, model providers, consent and conversations                                  | Done; live results pending |
-| `apps/web`           | React and Vite                                                                     | _Planned, phase 5_         |
-| `evals`              | Test set, grader and runner                                                        | Ready; no live run yet     |
+| Path                 | Role                                                                               | State |
+| -------------------- | ---------------------------------------------------------------------------------- | ----- |
+| `packages/contracts` | Zod schemas and error codes shared by REST and MCP                                 | Done  |
+| `packages/commerce`  | All rules: accounts, search, policy, pricing, ETA, cart, quotes, orders, simulator | Done  |
+| `apps/server`        | Hono: `/api`, `/mcp` and `/api/genie`                                              | Done  |
+| `packages/genie`     | Agent, model providers, consent and conversations                                  | Done  |
+| `apps/web`           | The web page: plain HTML, CSS and JavaScript modules                               | Done  |
+| `evals`              | Test set, grader and runner                                                        | Done  |
 
 ## MCP requests
 
@@ -80,3 +82,17 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - The model is never offered `place_order` and never sees a confirmation id.
 - A preview can be confirmed only by the very next message, and only if the whole message says yes.
 - Providers return requests for tools but never run them, so a retry or a switch cannot repeat an action.
+
+## Web app
+
+- `apps/web/public/api.js` calls the REST API, and `app.js` draws the answers. Neither decides what may be ordered.
+- Cart changes send the cart id and version that the user sees, so an outdated page cannot change a newer cart.
+- The buttons under a question send the same words as typing them. Code on the server decides what they confirm.
+- "Review order" uses the same preview, confirmation id and second step above ₹2,000 as every other client.
+- A message or an order is never sent again by itself after a lost connection. The page says so and reloads the orders.
+- Text is always set as text, never as HTML. The token is in `sessionStorage` and ends with the tab.
+
+## Start and failures
+
+`scripts/start.ts` checks the settings, applies migrations, loads the catalogue and starts the server. Opening a
+database connection is tried up to four times. A statement or transaction that was cut off fails and is not repeated.

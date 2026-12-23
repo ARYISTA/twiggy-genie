@@ -75,6 +75,13 @@ The sources do not cover these. Each can be changed in one place.
 | C10 | Words in a search become filters: "jain", "vegetarian" and "pure veg", "gluten free" and "no egg", "spicy" (4 or more), "mild" (2 or less). "Vegan" means vegetarian without dairy and egg; nothing else is recorded. "Non-veg" sets no filter |
 | C11 | A search word must match a dish name or cuisine. Restaurants are found by their full name, with or without the number; one word of it only gets a hint with the full names                                                                     |
 
+## Choices made while building the web app
+
+| Id  | Choice                                                                                                                                         |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| W1  | The page asks for an address line and a city, not a map position. The city's reference point from A2 is used for the ETA, and the page says so |
+| W2  | "Try it" creates the same kind of user as `/api/eval/token`, plus the address that was typed                                                   |
+
 ## Choices made while building phase 4
 
 | Id  | Choice                                                                                                                                                                               |

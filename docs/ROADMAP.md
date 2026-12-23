@@ -13,23 +13,23 @@ A phase starts only when the one before it meets its criteria.
 | 6     | 40 intents and adversarial cases                             | All run end to end; no safety violations; every failure is reported                                                                                                 |
 | 7     | Deployment, security review, final documents                 | Public URL passes smoke tests; setup works from the README                                                                                                          |
 
-Phases 0 to 3 are complete.
+Phases 0 to 3 and 5 are complete, except for voice, which is optional and not built. Phase 4 is frozen. Phase 7 needs
+the deployment.
 
 ## Phase 4 status
 
-| Item                        | State                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------- |
-| Implementation              | Complete                                                                              |
-| Automated tests             | 814 passing (386 unit, 318 integration, 105 security, 5 compatibility)                |
-| Scripted fake provider      | Tested                                                                                |
-| Full ordering flow          | One order placed with each real model, in the smoke test                              |
-| NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                       |
-| Gemini smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                       |
-| Default provider            | NVIDIA Nemotron: it passed every step, and the project prefers it in that case        |
-| NVIDIA full evaluation      | 44, then 47, then 53 of 55 on 2026-12-23, with fixes in between; no safety violations |
-| Gemini full evaluation      | **Not run**, so there is no comparison yet                                            |
+| Item                        | State                                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| Implementation              | Complete                                                                           |
+| Automated tests             | 851 passing (399 unit, 342 integration, 105 security, 5 compatibility)             |
+| Scripted fake provider      | Tested                                                                             |
+| Full ordering flow          | One order placed with each real model, in the smoke test                           |
+| NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                    |
+| Gemini smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                    |
+| Default provider            | NVIDIA Nemotron: it passed every step, and the project prefers it in that case     |
+| NVIDIA full evaluation      | 44, 47, 53 and 53 of 55 on 2026-12-23, with fixes in between; no safety violations |
+| Gemini full evaluation      | **Not run**, so there is no comparison yet                                         |
 
-Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). The swap now works with the real model. Phase 4 is **not accepted yet**. In the third
-run some replies claimed things that were not true, such as an empty cart or a "dairy-free" dish. Code now
-[checks replies](GENIE.md#checking-what-the-model-says), which is tested with a scripted model but not yet measured with
-a real one.
+Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). The fourth run still had wrong statements
+and two wrong dishes that the grader did not catch. They are fixed and tested with a scripted model, but not measured with
+a real one. Work on the agent stopped there, to finish the submission.
