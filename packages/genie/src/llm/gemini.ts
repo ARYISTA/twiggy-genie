@@ -114,6 +114,7 @@ export function geminiProvider(options: GeminiOptions): LlmProvider {
         url: `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
         // A header, not a URL parameter, so that the key cannot end up in a log of URLs.
         headers: { "x-goog-api-key": apiKey },
+        secret: apiKey,
         timeoutMs: options.timeoutMs ?? 45_000,
         signal: request.signal,
         readError,

@@ -272,6 +272,18 @@ describe("Gemini adapter", () => {
   });
 });
 
+it.each([nvidiaProvider, geminiProvider])(
+  "keeps the key out of errors, also where they are cut off",
+  async (create) => {
+    const apiKey = "secret-key-0123456789";
+    // Without care, the cut at 300 characters would leave half of the key.
+    const { url } = await stub({ status: 400, body: `${"x".repeat(285)}${apiKey}` });
+    const error = await failure(collect(create({ apiKey, baseUrl: url })));
+    expect(error.message).toContain("[key]");
+    expect(error.message).not.toContain("secret");
+  },
+);
+
 describe("limits and fallback", () => {
   const down = new LlmError("fake", "unavailable", "down", 1);
   const limits = { requestsPerMinute: 100, requestsPerDay: 100, retries: 1, maxWaitMs: 50 };

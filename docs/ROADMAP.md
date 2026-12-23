@@ -17,14 +17,15 @@ Phases 0 to 3 are complete.
 
 ## Phase 4 status
 
-| Item                       | State                                                                                 |
-| -------------------------- | ------------------------------------------------------------------------------------- |
-| Implementation             | Complete                                                                              |
-| Automated tests            | 394 passing (168 unit, 154 integration, 67 security, 5 compatibility)                 |
-| Scripted fake provider     | Tested                                                                                |
-| Full ordering flow         | Tested on the running server with a local stand-in for NVIDIA's API, not with a model |
-| NVIDIA real API validation | **Pending**                                                                           |
-| Gemini real API validation | **Pending**                                                                           |
-| Model comparison           | **No results available**                                                              |
+| Item                       | State                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| Implementation             | Complete                                                                                         |
+| Automated tests            | 403 passing (170 unit, 161 integration, 67 security, 5 compatibility); 394 in the Phase 4 commit |
+| Scripted fake provider     | Tested                                                                                           |
+| Full ordering flow         | Tested on the running server with a local stand-in for NVIDIA's API, not with a model            |
+| NVIDIA real API validation | **Pending**                                                                                      |
+| Gemini real API validation | **Pending**                                                                                      |
+| Real-provider smoke test   | Script ready (`npm run smoke`); **not run yet**                                                  |
+| Model comparison           | **No results available**                                                                         |
 
 Phase 4 is accepted only after runs with a real model.

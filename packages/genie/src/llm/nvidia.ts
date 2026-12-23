@@ -88,6 +88,7 @@ export function nvidiaProvider(options: NvidiaOptions): LlmProvider {
         provider: NAME,
         url: `${baseUrl}/chat/completions`,
         headers: { authorization: `Bearer ${apiKey}` },
+        secret: apiKey,
         timeoutMs: options.timeoutMs ?? 45_000,
         signal: request.signal,
         readError: (body) => (/credit|quota/i.test(body) ? { kind: "quota_exhausted" } : {}),

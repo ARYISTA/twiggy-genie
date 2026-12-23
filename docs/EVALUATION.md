@@ -2,7 +2,19 @@
 
 **No evaluation with a real model has been run yet.** It needs a provider key. Results will come from saved run files.
 
-## How to run
+## Smoke test first
+
+```bash
+npm run smoke -- --provider nvidia         # shows the plan and sends nothing
+npm run smoke -- --provider nvidia --run   # at most 30 model requests
+```
+
+It checks, in order: connectivity, text, tool calling, streaming, one complete order, and that no order appears without a
+clear yes. Later steps are skipped when a step they need fails. Latency, tokens, errors, the
+conversation and every tool call are saved in `evals/results/smoke-*.json`, which git ignores, with the commit and
+settings that produced them. Models vary between runs, so a repeat may differ. The limit of 30 is for one run. It has not been run against a real provider yet.
+
+## How to run the evaluation
 
 ```bash
 npm run eval -- --provider nvidia

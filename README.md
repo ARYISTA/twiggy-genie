@@ -86,6 +86,7 @@ Other clients, the eight tools and what has been tested are in [docs/MCP.md](doc
 | `npm run test:integration` | Real PostgreSQL; each file creates and drops its own database          |
 | `npm run test:security`    | Attempts to bypass confirmation, ownership and food rules              |
 | `npm run test:compat`      | MCP SDK v2 with current, 2025-era and SDK v1 clients                   |
+| `npm run smoke`            | Short check of a real model provider; sends nothing without `--run`    |
 | `npm run eval`             | 55 conversations with a real model; see [the plan](docs/EVALUATION.md) |
 | `npm run dev`              | Run the server and restart it on changes                               |
 | `npm run db:generate`      | Create a migration after editing `schema.ts`                           |

@@ -4,6 +4,8 @@ type Post = {
   provider: string;
   url: string;
   headers: Record<string, string>;
+  /** The API key. It is removed from everything that comes back, because error messages are logged. */
+  secret: string;
   body: unknown;
   timeoutMs: number;
   signal?: AbortSignal | undefined;
@@ -22,6 +24,7 @@ const KIND_BY_STATUS: Record<number, LlmErrorKind> = {
 /** Sends JSON and yields the parsed `data:` lines of the event stream. Every failure becomes an `LlmError`. */
 export async function* postForEvents(options: Post): AsyncGenerator<unknown> {
   const { provider, timeoutMs } = options;
+  const hide = (text: string) => text.replaceAll(options.secret, "[key]");
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   try {
@@ -32,7 +35,7 @@ export async function* postForEvents(options: Post): AsyncGenerator<unknown> {
       signal,
     });
     if (!response.ok) {
-      const body = await response.text();
+      const body = hide(await response.text());
       const known = options.readError?.(body) ?? {};
       const seconds = Number(response.headers.get("retry-after") ?? NaN);
       throw new LlmError(
@@ -48,7 +51,7 @@ export async function* postForEvents(options: Post): AsyncGenerator<unknown> {
     for await (const data of sseData(response.body)) {
       if (data === "[DONE]") return;
       try {
-        yield JSON.parse(data);
+        yield JSON.parse(hide(data));
       } catch (error) {
         if (error instanceof SyntaxError)
           throw new LlmError(provider, "bad_response", "An event is not valid JSON.");

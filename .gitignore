@@ -7,3 +7,5 @@ dist/
 !.env.example
 # The competition dataset has no licence terms, so it is fetched, never committed.
 /data/
+# Output of `npm run smoke`.
+/evals/results/smoke-*.json

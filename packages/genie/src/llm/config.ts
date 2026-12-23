@@ -25,16 +25,19 @@ export const llmConfigSchema = z.object({
 });
 export type LlmConfig = z.infer<typeof llmConfigSchema>;
 
-/** Creates one provider. Its limits and key come from the configuration. */
-export function createProvider(name: ProviderName, c: LlmConfig, limits: Partial<Limits> = {}): LlmProvider {
+/** One provider without any limits. Use `createProvider` unless the caller adds its own. */
+export function createAdapter(name: ProviderName, c: LlmConfig): LlmProvider {
   const timeoutMs = c.LLM_TIMEOUT_SECONDS * 1000;
   const apiKey = name === "nvidia" ? c.NVIDIA_API_KEY : c.GEMINI_API_KEY;
   if (!apiKey) throw new Error(`Set ${name.toUpperCase()}_API_KEY to use ${name}.`);
-  const provider =
-    name === "nvidia"
-      ? nvidiaProvider({ apiKey, model: c.NVIDIA_MODEL, thinking: c.NVIDIA_THINKING, timeoutMs })
-      : geminiProvider({ apiKey, model: c.GEMINI_MODEL, timeoutMs });
-  return withLimits(provider, {
+  return name === "nvidia"
+    ? nvidiaProvider({ apiKey, model: c.NVIDIA_MODEL, thinking: c.NVIDIA_THINKING, timeoutMs })
+    : geminiProvider({ apiKey, model: c.GEMINI_MODEL, timeoutMs });
+}
+
+/** Creates one provider. Its limits and key come from the configuration. */
+export function createProvider(name: ProviderName, c: LlmConfig, limits: Partial<Limits> = {}): LlmProvider {
+  return withLimits(createAdapter(name, c), {
     requestsPerMinute: c.LLM_REQUESTS_PER_MINUTE,
     requestsPerDay: c.LLM_REQUESTS_PER_DAY,
     retries: 1,
