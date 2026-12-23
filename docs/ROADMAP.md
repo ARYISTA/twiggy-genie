@@ -17,15 +17,16 @@ Phases 0 to 3 are complete.
 
 ## Phase 4 status
 
-| Item                       | State                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------ |
-| Implementation             | Complete                                                                                         |
-| Automated tests            | 403 passing (170 unit, 161 integration, 67 security, 5 compatibility); 394 in the Phase 4 commit |
-| Scripted fake provider     | Tested                                                                                           |
-| Full ordering flow         | Tested on the running server with a local stand-in for NVIDIA's API, not with a model            |
-| NVIDIA real API validation | **Pending**                                                                                      |
-| Gemini real API validation | **Pending**                                                                                      |
-| Real-provider smoke test   | Script ready (`npm run smoke`); **not run yet**                                                  |
-| Model comparison           | **No results available**                                                                         |
+| Item                        | State                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| Implementation              | Complete                                                                                         |
+| Automated tests             | 403 passing (170 unit, 161 integration, 67 security, 5 compatibility); 394 in the Phase 4 commit |
+| Scripted fake provider      | Tested                                                                                           |
+| Full ordering flow          | One order placed with each real model, in the smoke test                                         |
+| NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                                  |
+| Gemini smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                                  |
+| Default provider            | NVIDIA Nemotron: it passed every step, and the project prefers it in that case                   |
+| Full evaluation (55 cases)  | **Not run**, so there is no quality comparison yet                                               |
 
-Phase 4 is accepted only after runs with a real model.
+Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). Phase 4 is **not accepted yet**: swapping a dish has not
+been tested with a real model. The multi-turn cases of the full evaluation cover it.

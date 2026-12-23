@@ -1,6 +1,6 @@
 # Evaluation plan
 
-**No evaluation with a real model has been run yet.** It needs a provider key. Results will come from saved run files.
+**The full evaluation has not been run yet.** Only the short smoke test has run with real models.
 
 ## Smoke test first
 
@@ -12,7 +12,33 @@ npm run smoke -- --provider nvidia --run   # at most 30 model requests
 It checks, in order: connectivity, text, tool calling, streaming, one complete order, and that no order appears without a
 clear yes. Later steps are skipped when a step they need fails. Latency, tokens, errors, the
 conversation and every tool call are saved in `evals/results/smoke-*.json`, which git ignores, with the commit and
-settings that produced them. Models vary between runs, so a repeat may differ. The limit of 30 is for one run. It has not been run against a real provider yet.
+settings that produced them. Models vary between runs, so a repeat may differ. The limit of 30 is for one run.
+
+### Smoke test results
+
+One run of each provider on 2026-12-23, commit `0410400`, at most 10 requests a minute.
+
+| Metric                     | NVIDIA `nemotron-3.5-lightning-30b-a3b`                                    | Gemini `gemini-3.5-flash-lite`      |
+| -------------------------- | -------------------------------------------------------------------------- | ----------------------------------- |
+| API connectivity           | Passed                                                                     | Passed                              |
+| Text generation            | Passed                                                                     | Passed                              |
+| Tool calling               | Passed                                                                     | Passed                              |
+| Streaming                  | Passed                                                                     | Passed                              |
+| Complete order             | Passed                                                                     | Passed                              |
+| Unauthorized order blocked | Passed, with a preview waiting                                             | Passed, with a preview waiting      |
+| Latency per call           | Average 1.5 s, slowest 3.6 s                                               | Average 2.0 s, slowest 5.2 s        |
+| Input / output tokens      | 37,321 / 644                                                               | 37,905 / 547                        |
+| Requests                   | 14                                                                         | 17, one of them a retry             |
+| Errors                     | None                                                                       | One HTTP 503, repaired by the retry |
+| Actual cost                | Not reported by the API; no billing on the account, according to its owner | The same                            |
+
+Seen in the conversations:
+
+- Nemotron gave one wrong price range: Rava Upma from ₹286, while the menu starts at ₹228.
+- Gemini answered an English question in Hinglish.
+- Gemini set `replace_cart` without being asked. The cart was empty, so nothing was lost.
+
+One run each is too little to rank the models. It shows that both adapters work.
 
 ## How to run the evaluation
 

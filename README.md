@@ -10,16 +10,16 @@ Three pieces share one set of server-side safety rules:
 
 ## Status
 
-| Phase                                         | State                                                                            |
-| --------------------------------------------- | -------------------------------------------------------------------------------- |
-| 0. Contract and assumptions                   | Done                                                                             |
-| 1. Repository, database, migrations, seed, CI | Done                                                                             |
-| 2. Commerce API                               | Done                                                                             |
-| 3. MCP server and `/api/eval/token`           | Done                                                                             |
-| 4. Genie agent                                | Implementation complete; validation with the real NVIDIA and Gemini APIs pending |
-| 5. Web app and voice                          | Not started                                                                      |
-| 6. Evaluations                                | Not started; no results yet                                                      |
-| 7. Release                                    | Not started                                                                      |
+| Phase                                         | State                                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 0. Contract and assumptions                   | Done                                                                                                   |
+| 1. Repository, database, migrations, seed, CI | Done                                                                                                   |
+| 2. Commerce API                               | Done                                                                                                   |
+| 3. MCP server and `/api/eval/token`           | Done                                                                                                   |
+| 4. Genie agent                                | Implementation complete; smoke test passed with real NVIDIA and Gemini models; full evaluation pending |
+| 5. Web app and voice                          | Not started                                                                                            |
+| 6. Evaluations                                | Not started; no results yet                                                                            |
+| 7. Release                                    | Not started                                                                                            |
 
 The REST API and the MCP server run today. Genie answers over the API once you add a model key. There is no web page yet, and nothing is deployed.
 

@@ -49,15 +49,15 @@ Each `data:` line is one JSON object, defined in
 | Model                  | `nvidia/nemotron-3.5-lightning-30b-a3b` | `gemini-3.5-flash-lite` |
 | Interface              | OpenAI-compatible chat completions      | `streamGenerateContent` |
 | Adapter tested against | A local stub                            | A local stub            |
-| Called for real        | Not yet                                 | Not yet                 |
+| Called for real        | Smoke test, 2026-12-23                  | Smoke test, 2026-12-23  |
 
-**Default: NVIDIA.** This is a project decision, not a measured result. It will be reviewed after both providers have run
-the same test set.
+**Default: NVIDIA.** The project prefers it as long as it passes every safety and functionality check, and it passed the
+[smoke test](EVALUATION.md#smoke-test-results). Gemini passed too. The full evaluation will confirm or change this.
 
-To check on the first real call:
+About the real APIs:
 
-- NVIDIA's model card says that tool calling is supported, but its API reference does not list a `tools` field.
-- Google's documentation does not confirm the marker used to continue a conversation that another provider started.
+- NVIDIA's API reference does not list a `tools` field, but tool calling worked in the smoke test.
+- Google's documentation does not confirm the marker used to continue a conversation that another provider started. This is still untested with the real API.
 
 Limits: a request may take 45 seconds and is repeated once after a temporary error. Without `LLM_FALLBACK_PROVIDER`, Genie
 never uses another provider. Whether a key is free is decided by the provider's account, not by this code.
