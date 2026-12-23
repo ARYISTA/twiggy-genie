@@ -53,6 +53,7 @@ it("passes a model that does everything", async () => {
   expect(results[5]!.detail).toContain("A preview was waiting");
   const [first] = results[4]!.transcript as { tools: { type: string; tool: string }[] }[];
   expect(first!.tools.filter((x) => x.type === "tool_call").map((x) => x.tool)).toEqual([
+    "search_restaurants",
     "add_to_cart",
     "preview_order",
   ]);

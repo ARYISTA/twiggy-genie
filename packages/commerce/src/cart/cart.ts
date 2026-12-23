@@ -38,8 +38,9 @@ async function touch(tx: Transaction, cart: CartRow, restaurantId: string | null
 }
 
 /**
- * Adds a dish or sets its quantity. A dish that breaks the user's diet or allergies is refused here, before it ever
+ * Adds a dish, sets its quantity, or swaps it for another one. A dish that breaks the user's diet or allergies is refused here, before it ever
  * reaches the cart. A cart over budget is allowed, with a problem listed, but it cannot be previewed or ordered.
+ * A swap or a replaced cart must end within budget. Any failure undoes everything, so the old cart is never half gone.
  */
 export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInput): Promise<Cart> {
   const input = addToCartInputSchema.parse(rawInput);
@@ -59,7 +60,7 @@ export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInpu
       expected &&
       (cart?.id !== expected.cart_id ||
         cart.version !== expected.version ||
-        restaurant.id !== expected.restaurant_id)
+        (expected.restaurant_id !== undefined && restaurant.id !== expected.restaurant_id))
     ) {
       throw new CommerceError("CART_CHANGED", "The cart is no longer the one this change was meant for.");
     }
@@ -70,7 +71,23 @@ export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInpu
           .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, dish.id)))
       : [];
     const before = line?.quantity ?? 0;
-    const quantity = input.mode === "add" ? before + input.quantity : input.quantity;
+    const swap = input.replaces_dish_id !== undefined && input.replaces_dish_id !== dish.id;
+    const [old] =
+      swap && cart
+        ? await tx
+            .select()
+            .from(cartItems)
+            .where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, input.replaces_dish_id!)))
+        : [];
+    if (swap && !old) {
+      throw new CommerceError("NOT_FOUND", `The cart has no dish ${input.replaces_dish_id} to replace.`);
+    }
+    const wanted = input.quantity ?? old?.quantity ?? 1;
+    if (swap && wanted === 0) {
+      throw new CommerceError("VALIDATION_FAILED", "A swap needs a quantity of at least 1.");
+    }
+    // A swap adds to what is there, because the user did not ask to change other dishes.
+    const quantity = swap || input.mode === "add" ? before + wanted : wanted;
     if (quantity === before) return currentCart(ctx, tx, user);
     if (quantity > MAX_QUANTITY) {
       throw new CommerceError("QUANTITY_LIMIT", `The limit is ${MAX_QUANTITY} of one dish.`, {
@@ -86,8 +103,10 @@ export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInpu
       ]);
     }
 
+    const { total: totalBefore, lines } = await evaluateCart(ctx, tx, user, await deliveryLocation(tx, user));
+    const otherRestaurant = Boolean(cart?.restaurantId && cart.restaurantId !== restaurant.id);
     cart ??= (await tx.insert(carts).values({ userId, version: 0 }).returning())[0]!;
-    if (cart.restaurantId && cart.restaurantId !== restaurant.id) {
+    if (cart.restaurantId && otherRestaurant) {
       if (!input.replace_cart) {
         const [current] = await tx
           .select({ id: restaurants.id, name: restaurants.name })
@@ -102,12 +121,17 @@ export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInpu
             restaurant: current!,
             new_restaurant: { id: restaurant.id, name: restaurant.name },
             dish_name: dish.name,
+            quantity,
+            items: lines.map(({ name, quantity }) => ({ name, quantity })),
           } satisfies z.infer<typeof otherRestaurantSchema>,
         );
       }
       await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
     }
 
+    if (old) {
+      await tx.delete(cartItems).where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, old.dishId)));
+    }
     if (quantity === 0) {
       await tx.delete(cartItems).where(and(eq(cartItems.cartId, cart.id), eq(cartItems.dishId, dish.id)));
     } else {
@@ -118,7 +142,13 @@ export function addToCart(ctx: Commerce, userId: string, rawInput: AddToCartInpu
     }
     const [left] = await tx.select({ n: count() }).from(cartItems).where(eq(cartItems.cartId, cart.id));
     await touch(tx, cart, left!.n > 0 ? restaurant.id : null);
-    return currentCart(ctx, tx, user);
+    const after = await evaluateCart(ctx, tx, user, await deliveryLocation(tx, user), {
+      maxTotal: input.max_total,
+    });
+    const over = after.problems.find((p) => p.code === "OVER_BUDGET");
+    const mustFit = otherRestaurant || input.max_total !== undefined || (swap && after.total > totalBefore);
+    if (over && mustFit) throwIfProblems([over]);
+    return toCart(after, user);
   });
 }
 

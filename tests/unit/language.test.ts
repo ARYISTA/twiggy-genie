@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   agreesToReplace,
+  isPick,
+  isVague,
+  lineToSwap,
+  minutesLimit,
+  namedRestaurant,
+  statesQuantity,
+  wantsSpicy,
+  wantsToSwap,
   foodsToAvoid,
   isConsent,
   spendingLimit,
@@ -141,4 +149,109 @@ describe("foods to avoid", () => {
     "%j has none",
     (text) => expect(foodsToAvoid(text)).toEqual([]),
   );
+});
+
+describe("vague requests", () => {
+  it.each(["something nice", "Something nice?", "I am hungry", "get me some food", "kuch accha khana hai"])(
+    "%j is vague",
+    (text) => expect(isVague(text)).toBe(true),
+  );
+  it.each([
+    "something spicy",
+    "get me a light jain lunch",
+    "something under 300",
+    "chinese food",
+    "a dessert",
+    "order from Spice House 7, whatever they recommend",
+    "yes please",
+    "order",
+    "where is my food from R001",
+    "something from the other place",
+    "",
+  ])("%j is not", (text) => expect(isVague(text)).toBe(false));
+});
+
+describe("picking from an offer", () => {
+  it.each([
+    "The first one, please.",
+    "second",
+    "the last option",
+    "number 2",
+    "that one",
+    "ok the first one",
+    "pehla wala",
+  ])("%j picks", (text) => expect(isPick(text)).toBe(true));
+  it.each([
+    "one dosa",
+    "the first restaurant has what?",
+    "first show me desserts",
+    "yes",
+    "that is too expensive",
+  ])("%j does not", (text) => expect(isPick(text)).toBe(false));
+});
+
+describe("wishes", () => {
+  it.each([
+    "order something spicy under 300, no peanuts",
+    "a spicy dosa",
+    "kuch teekha",
+    "300 ke andar kuch spicy mangwao",
+  ])("%j wants spicy", (text) => expect(wantsSpicy(text)).toBe(true));
+  it.each(["not spicy please", "nothing too spicy", "something spicy and a dessert", "less spicy"])(
+    "%j does not force it",
+    (text) => expect(wantsSpicy(text)).toBe(false),
+  );
+  it.each([
+    ["that arrives in 30 minutes", 30],
+    ["within 45 min", 45],
+    ["30 min mein chahiye", 30],
+    ["under 300", null],
+    ["how long does it take", null],
+  ])("%j allows %j minutes", (text, minutes) => expect(minutesLimit(text)).toBe(minutes));
+});
+
+describe("naming a restaurant", () => {
+  it.each([
+    ["order from Spice House 7, whatever they recommend", { name: "Spice House 7", certain: true }],
+    ["One Mysore Masala Dosa from Chaat Hub 1, please.", { name: "Chaat Hub 1", certain: true }],
+    ["Chaat Hub 1 se dosa mangwao", { name: "Chaat Hub 1", certain: false }],
+    ["Order anything from restaurant R013.", { id: "R013" }],
+  ])("%j", (text, named) => expect(namedRestaurant(text)).toEqual(named));
+  it.each([
+    "order 10 paneer biryanis for the office",
+    "Order Dosa for 2",
+    "from Monday Morning 10 am",
+    "Compare R001 and R002",
+    "something from 200 to 300",
+  ])("%j names none", (text) => expect(namedRestaurant(text)).toBeNull());
+});
+
+describe("swaps", () => {
+  const cart = [
+    { dish_id: "D0001", name: "Mysore Masala Dosa" },
+    { dish_id: "D0005", name: "Idli Sambar (Regular)" },
+  ];
+  it.each([
+    ["swap the dosa for medu vada", "D0001"],
+    ["replace the idlis with medu vada", "D0005"],
+    ["medu vada instead of the dosa", "D0001"],
+    ["dosa ki jagah medu vada", "D0001"],
+    ["change D0005 to D0007", "D0005"],
+    ["swap it for medu vada", undefined],
+    ["swap the paneer for medu vada", undefined],
+  ])("%j replaces %j", (text, id) => {
+    expect(wantsToSwap(text)).toBe(true);
+    expect(lineToSwap(text, cart, "D0007")?.dish_id).toBe(id);
+  });
+  it.each(["add a medu vada", "make it two", "yes", "remove the dosa"])("%j is no swap", (text) =>
+    expect(wantsToSwap(text)).toBe(false),
+  );
+  it("takes the only dish without a name, and never the new dish itself", () => {
+    expect(lineToSwap("swap it", cart.slice(0, 1), "D0007")?.dish_id).toBe("D0001");
+    expect(lineToSwap("change it to two", cart.slice(0, 1), "D0001")).toBeNull();
+  });
+  it("reads a quantity, but not from a dish id", () => {
+    expect(statesQuantity("swap it for two idlis")).toBe(true);
+    expect(statesQuantity("do swap it for D0007")).toBe(false);
+  });
 });

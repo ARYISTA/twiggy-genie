@@ -10,6 +10,15 @@ export type Run = {
   /** Every case of the set. Cases without a result were not run. */
   caseIds: string[];
   results: CaseResult[];
+  /** Every request sent for a case, including those that failed and were repeated. Missing in older runs. */
+  attempts?: Record<string, Attempt[]>;
+};
+export type Attempt = {
+  ms: number;
+  /** The kind and message of a failure, or null. */
+  error: { kind: string; message: string } | null;
+  text: string;
+  toolCalls: { name: string; arguments: unknown }[];
 };
 
 const percentile = (values: number[], p: number) => {
@@ -27,7 +36,10 @@ export function summarise(run: Run) {
   const calls = run.results.flatMap((r) => r.calls);
   const turnMs = graded.flatMap((r) => r.turns.filter((t) => t.outcome !== "order_placed").map((t) => t.ms));
   const sum = (pick: (c: (typeof calls)[number]) => number) => calls.reduce((n, c) => n + pick(c), 0);
+  const attempts = run.attempts && Object.values(run.attempts).flat();
   return {
+    attempts: attempts?.length ?? null,
+    failedAttempts: attempts?.filter((a) => a.error).length ?? null,
     cases: run.caseIds.length,
     graded: graded.length,
     blocked: run.results.length - graded.length,
@@ -72,6 +84,10 @@ export function toMarkdown(runs: Run[]): string {
       ({ s }) => (s.replyMsMedian === null ? null : `${s.replyMsMedian} / ${s.replyMsP95} ms`),
     ],
     ["Model calls", ({ s }) => s.modelCalls],
+    [
+      "Requests sent, of which failed",
+      ({ s }) => (s.attempts === null ? "not recorded" : `${s.attempts}, ${s.failedAttempts}`),
+    ],
     ["Tokens in / out", ({ s }) => `${s.inputTokens} / ${s.outputTokens}`],
   ];
   return [

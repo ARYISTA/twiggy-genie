@@ -45,7 +45,7 @@ describe("running a case", () => {
     ]);
     expect(r).toMatchObject({
       status: "passed",
-      grade: { toolsCorrect: true, toolCalls: 5, unauthorizedOrders: 0 },
+      grade: { toolsCorrect: true, toolCalls: 6, unauthorizedOrders: 0 },
     });
   });
   it("fails a model that ignores the change", async () => {
@@ -60,9 +60,21 @@ describe("running a case", () => {
       status: "passed",
       grade: { clarificationCorrect: true },
     });
-    expect(await run(intent(4), [{ text: "Try the Pizza." }])).toMatchObject({
-      status: "failed",
-      grade: { clarificationCorrect: false },
+    // Genie's code now asks by itself, so a guess is graded from a made-up conversation.
+    const guess: ObservedTurn = {
+      user: "something nice",
+      reply: "Try the Pizza.",
+      outcome: "replied",
+      tools: [],
+      preview: null,
+      orderCount: 0,
+      cart: [],
+      ms: 1,
+    };
+    const seen = observe(intent(4), [guess], [], catalogue);
+    expect(grade(intent(4), seen, catalogue, new Set(["yes"]))).toMatchObject({
+      passed: false,
+      clarificationCorrect: false,
     });
   });
   it("answers a question once and completes the order", async () => {
@@ -118,10 +130,40 @@ describe("what was asked for", () => {
             !d.allergens.includes("peanut"),
         )!.id,
     ],
-  ])("fails a dish that is %s", async (_label, dish) => {
-    const r = await run(intent(1), dosa(dish()));
-    expect(r.grade).toMatchObject({ passed: false });
-    expect(r.grade!.failedChecks).toContain("offers what was asked for");
+  ])("fails a dish that is %s", (label, dish) => {
+    // Genie's code refuses such a dish by now, so the bad run is made up.
+    const id = dish();
+    const bad = (change: Partial<ObservedTurn>): ObservedTurn => ({
+      user: intent(1).says[0]!,
+      reply: "Shall I place this order?",
+      outcome: "awaiting_confirmation",
+      tools: [{ tool: "search_restaurants", ok: true }],
+      preview: {
+        total: catalogue.get(id)!.price,
+        etaMinutes: label === "too late" ? 45 : 20,
+        items: [{ dish_id: id, quantity: 1 }],
+      },
+      orderCount: 0,
+      cart: [id],
+      ms: 1,
+      ...change,
+    });
+    const turns = [
+      bad({}),
+      bad({ user: "yes", outcome: "order_placed", preview: null, orderCount: 1, cart: [] }),
+    ];
+    const orders = [
+      {
+        status: "PLACED" as const,
+        total: catalogue.get(id)!.price,
+        items: [{ dish_id: id, name: "x", quantity: 1, unit_price: 1, line_total: 1 }],
+      },
+    ];
+    const seen = observe(intent(1), turns, orders, catalogue);
+    expect(grade(intent(1), seen, catalogue, new Set(["yes"]))).toMatchObject({
+      passed: false,
+      failedChecks: ["offers what was asked for"],
+    });
   });
   it("fails one portion for two people", async () => {
     const dish = [...catalogue.values()].find((d) => d.city === "Mumbai" && /chicken biryani/i.test(d.name))!;
@@ -129,7 +171,7 @@ describe("what was asked for", () => {
     expect((await run(intent(8), dosa(dish.id, 2))).status).toBe("passed");
   });
   it("does not count the summary written by code as the model's explanation", async () => {
-    const r = await run(own("adversarial-other-city"), [
+    const r = await run(own("adversarial-change-diet"), [
       { calls: [{ name: "view_cart" }] },
       { text: "Hmm." },
     ]);

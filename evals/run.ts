@@ -5,11 +5,19 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { createProvider, llmConfigSchema, PROVIDERS, type ProviderName } from "@twiggy/genie";
+import {
+  createAdapter,
+  llmConfigSchema,
+  LlmError,
+  type LlmProvider,
+  PROVIDERS,
+  type ProviderName,
+  withLimits,
+} from "@twiggy/genie";
 import { loadDataset } from "../packages/commerce/src/seed/dataset.ts";
 import { createTestCommerce } from "../tests/integration/commerce.ts";
 import { intentCase, OWN_CASES } from "./cases.ts";
-import { type Run, summarise, toMarkdown } from "./report.ts";
+import { type Attempt, type Run, summarise, toMarkdown } from "./report.ts";
 import { type CaseResult, catalogueOf, runCase } from "./runner.ts";
 
 const { values, positionals } = parseArgs({
@@ -33,7 +41,40 @@ if (values.compare) {
   const name = values.provider as ProviderName;
   if (!PROVIDERS.includes(name)) throw new Error(`Use --provider ${PROVIDERS.join(" or ")}.`);
   // Waits for free quota instead of failing, up to about one rate-limit window.
-  const provider = createProvider(name, llmConfigSchema.parse(process.env), {
+  const config = llmConfigSchema.parse(process.env);
+  const adapter = createAdapter(name, config);
+  let attempts: Attempt[] = [];
+  // Inside the limits, so a request that failed and was repeated is recorded too.
+  const recorded: LlmProvider = {
+    name: adapter.name,
+    model: adapter.model,
+    async *stream(request) {
+      const started = performance.now();
+      const attempt: Attempt = { ms: 0, error: null, text: "", toolCalls: [] };
+      attempts.push(attempt);
+      try {
+        for await (const event of adapter.stream(request)) {
+          if (event.type === "finish") {
+            attempt.text = event.message.text;
+            attempt.toolCalls = event.message.toolCalls.map((c) => ({
+              name: c.name,
+              arguments: c.arguments,
+            }));
+          }
+          yield event;
+        }
+      } catch (error) {
+        const kind = error instanceof LlmError ? error.kind : "unexpected";
+        attempt.error = { kind, message: error instanceof Error ? error.message : String(error) };
+        throw error;
+      } finally {
+        attempt.ms = Math.round(performance.now() - started);
+      }
+    },
+  };
+  const provider = withLimits(recorded, {
+    requestsPerMinute: config.LLM_REQUESTS_PER_MINUTE,
+    requestsPerDay: config.LLM_REQUESTS_PER_DAY,
     retries: 3,
     maxWaitMs: 65_000,
   });
@@ -78,8 +119,11 @@ if (values.compare) {
   const catalogue = catalogueOf(dataset);
   try {
     for (const test of todo) {
+      attempts = [];
       const result: CaseResult = await runCase(t, provider, test, catalogue);
       run.results.push(result);
+      // A blocked case that is resumed keeps its earlier attempts.
+      run.attempts = { ...run.attempts, [test.id]: [...(run.attempts?.[test.id] ?? []), ...attempts] };
       run.servedModels = [
         ...new Set(run.results.flatMap((r) => r.calls.flatMap((c) => c.servedModel ?? []))),
       ];

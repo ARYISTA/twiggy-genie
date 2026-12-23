@@ -163,9 +163,12 @@ describe("the model cannot loosen the user's rules", () => {
       { text: "No." },
     ]);
     const first = await c.say("an upma, I am allergic to nuts");
-    expect(first.results[1]).toMatchObject({ ok: false, result: { error: { code: "ALLERGEN_BLOCKED" } } });
+    expect(first.results[1]!.ok).toBe(false);
     expect(JSON.stringify(first.results[0]!.result)).not.toContain('"allergens":["gluten","tree_nut"]');
-    expect((await c.say("add it anyway")).results[0]!.ok).toBe(false);
+    expect((await c.say("add it anyway")).results[0]).toMatchObject({
+      ok: false,
+      result: { error: { code: "ALLERGEN_BLOCKED" } },
+    });
   });
   it("refuses everything for an allergy that restaurants do not report", async () => {
     const c = await chat(t, [{ calls: [add("D0001")] }, { text: "I cannot check that." }]);

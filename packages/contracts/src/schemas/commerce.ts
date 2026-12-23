@@ -130,7 +130,8 @@ export const searchInputSchema = z.strictObject({
     .max(100)
     .optional()
     .describe(
-      "Words from a dish, restaurant or cuisine name, such as 'paneer biryani'. Every word must match.",
+      "Words from a dish, restaurant or cuisine name, such as 'paneer biryani'. Every word must match. " +
+        "Use the filters for spice, price and time.",
     ),
   city: citySchema
     .optional()
@@ -161,6 +162,8 @@ export const searchInputSchema = z.strictObject({
   limit: z.number().int().min(1).max(20).default(10).describe("Most restaurants to return."),
 });
 export type SearchInput = z.input<typeof searchInputSchema>;
+/** Why a search found nothing. Only `FILTERS` can be helped by another search for the same thing. */
+export const NO_MATCH_REASONS = ["UNKNOWN_NAME", "NOT_IN_CITY", "CLOSED", "BLOCKED", "FILTERS"] as const;
 export const searchResultSchema = z.object({
   deliver_to: deliverToSchema,
   /** How many restaurants matched, before `limit`. */
@@ -170,6 +173,8 @@ export const searchResultSchema = z.object({
   ),
   /** Dishes that matched the search but break the user's diet or allergies. */
   blocked: z.object({ count: z.number().int(), reasons: z.array(z.string()) }),
+  /** Only when nothing was found. */
+  no_match: z.object({ reason: z.enum(NO_MATCH_REASONS), message: z.string() }).optional(),
 });
 export type SearchResult = z.infer<typeof searchResultSchema>;
 
@@ -192,6 +197,9 @@ export const otherRestaurantSchema = z.object({
   restaurant: z.object({ id: restaurantId, name: z.string() }),
   new_restaurant: z.object({ id: restaurantId, name: z.string() }),
   dish_name: z.string(),
+  quantity: z.number().int(),
+  /** Everything that would leave the cart. */
+  items: z.array(z.object({ name: z.string(), quantity: z.number().int() })),
 });
 
 export const addToCartInputSchema = z.strictObject({
@@ -201,14 +209,24 @@ export const addToCartInputSchema = z.strictObject({
     .int()
     .min(0)
     .max(MAX_QUANTITY)
-    .default(1)
-    .describe("How many to add, or to have with mode 'set'."),
+    .optional()
+    .describe(
+      "How many to add, or to have with mode 'set'. Default 1, or in a swap the old dish's quantity.",
+    ),
   mode: z
     .enum(["add", "set"])
     .default("add")
     .describe(
       "'add' raises the quantity. 'set' replaces it: use it for 'make it two', or with 0 to remove a dish.",
     ),
+  replaces_dish_id: dishId
+    .optional()
+    .describe(
+      "Swaps in one step: removes this dish from the cart and adds dish_id instead. If anything fails, the cart stays as it was.",
+    ),
+  max_total: rupees
+    .optional()
+    .describe("Changes nothing and fails with OVER_BUDGET if the cart would cost more than this."),
   replace_cart: z
     .boolean()
     .default(false)
@@ -217,7 +235,7 @@ export const addToCartInputSchema = z.strictObject({
     .strictObject({
       cart_id: z.uuid(),
       version: z.number().int().min(0),
-      restaurant_id: restaurantId.describe("The restaurant of the dish."),
+      restaurant_id: restaurantId.optional().describe("The restaurant of the dish."),
     })
     .optional()
     .describe("Changes nothing and fails with CART_CHANGED unless the cart is still exactly this one."),

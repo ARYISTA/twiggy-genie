@@ -15,7 +15,11 @@ const TURNS_WITH_RESULTS = 3;
 export async function createConversation(ctx: Commerce, userId: string): Promise<string> {
   const [row] = await ctx.db
     .insert(conversations)
-    .values({ userId, state: { pending: null, spendingLimit: null, avoid: [] }, createdAt: ctx.now() })
+    .values({
+      userId,
+      state: { pending: null, spendingLimit: null, avoid: [], offered: [] },
+      createdAt: ctx.now(),
+    })
     .returning({ id: conversations.id });
   return row!.id;
 }

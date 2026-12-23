@@ -49,7 +49,7 @@ async function asked(script: FakeStep[] = [], profile = {}) {
 describe("when Genie asks", () => {
   it("needs no question for an empty cart or the same restaurant", async () => {
     const c = await chat(t, [{ calls: [add(OTHER), preview] }, { calls: [add("D0452"), preview] }]);
-    expect((await c.say("a dish")).outcome).toBe("awaiting_confirmation");
+    expect((await c.say("noodles please")).outcome).toBe("awaiting_confirmation");
     const { restaurant_id } = (
       await t.ctx.db
         .select({ restaurant_id: schema.dishes.restaurantId })
@@ -98,7 +98,8 @@ describe("a clear yes", () => {
     await c.say("something from the other place under ₹50");
     const r = await c.say("yes");
     expect(r.outcome).toBe("replied");
-    expect(r.reply).toContain("cannot be ordered");
+    expect(r.reply).toContain("did not replace");
+    expect(await c.dishes()).toEqual([DOSA]);
     expect(await c.orders()).toHaveLength(0);
   });
 });

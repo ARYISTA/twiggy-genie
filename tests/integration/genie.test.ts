@@ -49,7 +49,8 @@ it("orders over several turns: search, preview, make it two, swap, yes, track, c
 
   expect((await c.say("make it two")).reply).toContain("Total: ₹686");
   const swapped = await c.say("swap it for something cheaper");
-  expect(swapped.reply).toContain("Total: ₹286");
+  // The swap keeps the quantity of two.
+  expect(swapped.reply).toContain("Total: ₹572");
   expect((await c.history()).awaiting_confirmation).toBe(true);
 
   const placed = await c.say("yes");
@@ -58,7 +59,7 @@ it("orders over several turns: search, preview, make it two, swap, yes, track, c
     tools: ["place_order"],
     usage: { model_calls: 0 },
   });
-  expect(await c.orders()).toMatchObject([{ total: 286, items: [{ dish_id: "D0005", quantity: 1 }] }]);
+  expect(await c.orders()).toMatchObject([{ total: 572, items: [{ dish_id: "D0005", quantity: 2 }] }]);
 
   expect((await c.say("where is it?")).tools).toEqual(["track_order"]);
   await c.say("cancel it");
@@ -94,7 +95,7 @@ it("sends the model earlier turns, the profile and only the tools it may use", a
     allergens: ["gluten"],
     budget: 450,
   });
-  await c.say("something nice");
+  await c.say("what do you have?");
   await c.say("a dosa");
   const request = c.llm.requests[1]!;
   expect(request.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);

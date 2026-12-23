@@ -329,6 +329,8 @@ export type ConversationState = {
   /** Limits the user gave in chat. They only make the profile's limits stricter. */
   spendingLimit: number | null;
   avoid: string[];
+  /** Names of the dishes in Genie's last offer, for "the first one". Missing in older conversations. */
+  offered?: string[];
 };
 
 export const conversations = pgTable(

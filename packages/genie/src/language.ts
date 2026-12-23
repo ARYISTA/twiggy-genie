@@ -100,3 +100,100 @@ export function foodsToAvoid(text: string): string[] {
     (f) => !NOT_FOOD.has(f),
   );
 }
+
+const GENERIC =
+  /^(something|anything|food|meals?|dish|dishes|snacks?|lunch|dinner|breakfast|kuch|khana|hungry|bhook|bhookh)$/;
+const EMPTY_WORDS = new Set(
+  (
+    "a an the to of for i m am we us me my you can could would like want need get give bring order find show suggest " +
+    "recommend please pls some any nice good tasty yummy delicious great best now today tonight feel feeling eat " +
+    "eating have having is so very really accha acha achha badhiya mast mangwao mangao mangwa lagi hai ho do dikhao de dedo"
+  ).split(" "),
+);
+/** True when the whole message says only that the user wants food: no dish, taste, price, cuisine or place. */
+export function isVague(text: string): boolean {
+  const said = words(text).replaceAll("?", " ").split(" ").filter(Boolean);
+  return said.some((w) => GENERIC.test(w)) && said.every((w) => GENERIC.test(w) || EMPTY_WORDS.has(w));
+}
+
+const PICK =
+  /^(ok |okay |yes |haan )?(i ll take |i want |give me |order |add )?(the )?(((first|second|third|fourth|fifth|last|1st|2nd|3rd) (one|option|dish)?)|(first|second|third|last)|(number |option )\d|that( one)?|(pehla|pehle|dusra|doosra|teesra) ?(wala|vala)?)( please| pls)?$/;
+/** "The first one, please": chooses from what Genie just offered. */
+export const isPick = (text: string): boolean => PICK.test(words(text));
+
+/** Messages about several wishes, or about what not to get, are left to the model. */
+const SEVERAL = /\b(and|also|plus|with|aur|or|but|not|no|without|except|other than|besides|less|too)\b/;
+export const wantsSpicy = (text: string): boolean =>
+  /\b(spicy|teekha|tikha|teekhi)\b/.test(words(text)) &&
+  !SEVERAL.test(words(text).split(/\b(?:spicy|teekha|tikha|teekhi)\b/)[0]!) &&
+  !/\b(and|aur|plus|also)\b/.test(words(text));
+
+/** The longest delivery time in the message, such as 30 for "arrives in 30 minutes". */
+export function minutesLimit(text: string): number | null {
+  const found = [
+    ...text.matchAll(/\b(?:in|within|under|below|less than|at most|max)\s+(\d{1,3})\s*-?\s*min/gi),
+    ...text.matchAll(/\b(\d{1,3})\s*min\w*\s+(?:mein|ke andar|or less)\b/gi),
+  ].map((m) => Number(m[1]));
+  return found.length ? Math.max(1, Math.min(...found)) : null;
+}
+
+const SWAP =
+  /\b(swap|replace|exchange|switch|instead|rather than|badal|badlo|ki jagah|ke badle)\b|\bchange\b.*\b(to|for|with|into)\b/;
+export const wantsToSwap = (text: string): boolean => SWAP.test(words(text));
+
+const NUMBER = /\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen|char|paanch)\b/;
+/** Whether the message states a quantity. Dish ids do not count, because words keep "d0007" whole. */
+export const statesQuantity = (text: string): boolean => NUMBER.test(words(text));
+
+/** The cart line that the message wants to swap out, or null when that is not clear. */
+export function lineToSwap<T extends { dish_id: string; name: string }>(
+  text: string,
+  lines: readonly T[],
+  newDish: string,
+): T | null {
+  const others = lines.filter((l) => l.dish_id !== newDish);
+  if (lines.length === 1) return others[0] ?? null;
+  const said = words(text);
+  // "Swap X for Y", "Y instead of X": only the X part names the old dish.
+  const old =
+    /\b(?:instead of|rather than) (.+)/.exec(said)?.[1] ??
+    /\b(?:swap|replace|exchange|switch|change) (.+?) (?:for|with|to|into|by)\b/.exec(said)?.[1] ??
+    /^(.+?) (?:ki jagah|ke badle)\b/.exec(said)?.[1] ??
+    said;
+  const heard = new Set(old.split(" "));
+  const scored = others
+    .map((line) => {
+      const name = words(line.name.replace(/\(.*/, "")).split(" ");
+      const hits = name.filter((w) => heard.has(w) || heard.has(`${w}s`)).length;
+      return { line, score: heard.has(line.dish_id.toLowerCase()) ? 10 : hits };
+    })
+    .sort((a, b) => b.score - a.score);
+  const [best, next] = scored;
+  return best && best.score > 0 && best.score > (next?.score ?? 0) ? best.line : null;
+}
+
+/** A restaurant the message names: an id such as R013, or a name with its number, such as "Spice House 7". */
+export function namedRestaurant(text: string): { id: string } | { name: string; certain: boolean } | null {
+  const ids = [...new Set([...text.matchAll(/\bR\d{3}\b/g)].map((m) => m[0]))];
+  if (ids.length) return ids.length === 1 ? { id: ids[0]! } : null;
+  const unit = String.raw`(?!\s*(?:-?\s*(?:min|hour|hr|am|pm|km|rs|rupee|people|star|%)))`;
+  const names = [
+    ...text.matchAll(
+      new RegExp(String.raw`\b(?:(from|at)\s+)?((?:\p{Lu}[\p{L}&']*\s+){2,4}\d{1,3})\b${unit}`, "gu"),
+    ),
+  ];
+  if (names.length !== 1) return null;
+  // Without "from", capitals may only start a sentence, so a missing restaurant is then no proof.
+  return { name: names[0]![2]!, certain: names[0]![1] !== undefined };
+}
+
+const ORDERING = /\b(order|get|want|add|deliver|bring|send|buy|give|mangwa\w*|manga\w*|dedo)\b/;
+export const wantsToOrder = (text: string): boolean => ORDERING.test(words(text));
+
+/** Whether each of these words starts a word of the text. The commerce search compares names the same way. */
+export function containsWords(asked: readonly string[], text: string): boolean {
+  const available = words(text).split(" ");
+  return asked.every((q) => available.some((w) => w.startsWith(q.length > 3 ? q.replace(/s$/, "") : q)));
+}
+export const wordsOf = (text: string): string[] =>
+  words(text).replaceAll("?", " ").split(" ").filter(Boolean);

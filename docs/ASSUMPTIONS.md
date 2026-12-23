@@ -70,7 +70,7 @@ The sources do not cover these. Each can be changed in one place.
 | C5  | An order can be cancelled only before PREPARING                                                                                                               |
 | C6  | A saved address must be within 50 km of the city reference point, so its coordinates match its city                                                           |
 | C7  | Common words map to recorded allergens: "nuts" means peanut and tree nut, "milk" dairy, "prawn" shellfish                                                     |
-| C8  | A cart may go over budget and lists the problem. It cannot be previewed or ordered                                                                            |
+| C8  | A cart may go over budget and lists the problem. It cannot be previewed or ordered. A swap or a replaced cart must fit the budget, or nothing changes         |
 | C9  | `track_order` without an id shows the user's most recent order                                                                                                |
 
 ## Choices made while building phase 4
@@ -83,4 +83,6 @@ The sources do not cover these. Each can be changed in one place.
 | G4  | Genie cancels an order only when the user's message asks for it                                                                                                                      |
 | G6  | Genie replaces a cart from another restaurant only after a separate yes, within 10 minutes and while the cart is unchanged. The yes adds the one dish that was named in the question |
 | G7  | Genie removes the last dish of a cart only when the user's message asks for a removal or swap                                                                                        |
+| G8  | "Spicy" means spice level 3 or more in chat, and 4 or more as a word in a search                                                                                                     |
+| G9  | A swap replaces the whole line of the old dish and keeps its quantity unless the message has a number                                                                                |
 | G5  | `gemini-2.5-flash` was replaced: Google's documentation says it has been routed to `gemini-3.5-flash-lite` since 2026-12-01, so that name is the default                             |

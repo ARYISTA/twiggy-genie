@@ -1,8 +1,10 @@
 import {
   type Cart,
   type GenieEvent,
+  type MenuResult,
   otherRestaurantSchema,
   type Preview,
+  type SearchResult,
   type TraceEntry,
 } from "@twiggy/contracts";
 import type { schema } from "@twiggy/commerce";
@@ -11,10 +13,20 @@ import {
   agreesToReplace,
   foodsToAvoid,
   isConsent,
+  isPick,
+  isVague,
+  lineToSwap,
+  minutesLimit,
+  namedRestaurant,
   spendingLimit,
+  statesQuantity,
+  wantsSpicy,
   wantsToCancel,
+  wantsToOrder,
   wantsToRemove,
+  wantsToSwap,
 } from "./language.ts";
+import { Lookups, plainName, SPICY } from "./lookups.ts";
 import {
   type AssistantMessage,
   type CallReport,
@@ -56,8 +68,9 @@ export type TurnResult = {
 
 const SEARCH_LIMIT = 5;
 const REPLACEMENT_MINUTES = 10;
+const LOOKUP_TOOLS = ["search_restaurants", "get_menu"];
 /** Arguments of `add_to_cart` that only code may set. The model is not told about them. */
-const CODE_ONLY = ["replace_cart", "expected_cart"];
+const CODE_ONLY = ["replace_cart", "expected_cart", "max_total"];
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const refuse = (message: string): ToolOutcome => ({
   ok: false,
@@ -111,7 +124,10 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     replacement: null,
     spendingLimit: spendingLimit(text) ?? turn.state.spendingLimit,
     avoid: [...new Set([...turn.state.avoid, ...foodsToAvoid(text)])],
+    offered: [],
   };
+  const lookups = new Lookups(text);
+  const offeredBefore = turn.state.offered;
   const messages: Message[] = [{ role: "user", text }];
   const trace: TraceEntry[] = [];
   const calls: CallReport[] = [];
@@ -120,11 +136,16 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     reply: string,
     { remember = reply, failure = null }: { remember?: string; failure?: LlmError | null } = {},
   ): TurnResult => {
+    // A reply written or completed by code is stored too, so the model knows in the next turn what the user saw.
     const last = messages.at(-1);
-    // A reply written by code is stored too, so the model knows in the next turn what the user saw.
-    if (last?.role !== "assistant" || last.toolCalls.length || outcome !== "replied") {
-      messages.push({ role: "assistant", text: remember, toolCalls: [] });
-    }
+    if (last?.role === "assistant" && !last.toolCalls.length) {
+      if (last.text.trim() !== remember)
+        messages[messages.length - 1] = { role: "assistant", text: remember, toolCalls: [] };
+    } else messages.push({ role: "assistant", text: remember, toolCalls: [] });
+    const said = reply.toLowerCase();
+    const named = [...lookups.dishes.values()].map((d) => plainName(d.name)).filter((n) => said.includes(n));
+    // After "Is it spicy?" the earlier offer still stands. After a failure there is no offer.
+    state.offered = named.length || outcome !== "replied" ? [...new Set(named)] : (offeredBefore ?? []);
     return { outcome, reply, state, messages, trace, calls, failure };
   };
   const callTool = async (tool: string, args: Record<string, unknown>) => {
@@ -158,6 +179,11 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     if (tool === "search_restaurants") {
       args.limit = lower(args.limit, SEARCH_LIMIT);
       if (state.spendingLimit !== null) args.max_price = lower(args.max_price, state.spendingLimit);
+      const minutes = minutesLimit(text);
+      if (minutes !== null) args.max_eta_minutes = lower(args.max_eta_minutes, minutes);
+      if (wantsSpicy(text)) {
+        args.min_spice = Math.max(typeof args.min_spice === "number" ? args.min_spice : 0, SPICY);
+      }
     }
     if (tool === "preview_order" && state.spendingLimit !== null) {
       args.max_total = lower(args.max_total, state.spendingLimit);
@@ -193,6 +219,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     // The server compares cart, version and restaurant while it holds the lock, so a changed cart is never replaced.
     const added = await callTool("add_to_cart", {
       ...replacement.add,
+      ...(state.spendingLimit !== null && { max_total: state.spendingLimit }),
       replace_cart: true,
       expected_cart: {
         cart_id: replacement.cartId,
@@ -215,6 +242,76 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     return previewed.ok
       ? awaitYes(previewed.result as unknown as Preview, false, "I replaced your cart.")
       : finish("replied", `I replaced your cart, but it cannot be ordered yet. ${previewed.error.message}`);
+  }
+
+  // Requests that no search can answer get their question straight away. An answer to Genie's own question does not.
+  const lastReply = turn.history.findLast((m) => m.role === "assistant")?.text ?? "";
+  if (isVague(text) && !lastReply.includes("?")) {
+    return finish(
+      "replied",
+      "What are you in the mood for? You can name a dish, a cuisine, a spice level or a price limit.",
+    );
+  }
+  const picking = isPick(text);
+  if (picking && offeredBefore && !offeredBefore.length && !pending && !asked) {
+    return finish("replied", "I have not suggested a dish yet. Which dish, cuisine or price would you like?");
+  }
+
+  // A restaurant that the user names is looked up by code, so that no other one can quietly take its place.
+  const notes: string[] = [];
+  let onlyFrom = null as { id: string; name: string } | null;
+  let itsDishes = new Set<string>();
+  const named = namedRestaurant(text);
+  if (named && "id" in named) {
+    const menu = await callTool("get_menu", { restaurant_id: named.id });
+    if (menu.ok) {
+      const { restaurant, deliver_to } = menu.result as unknown as MenuResult;
+      if (wantsToOrder(text) && !restaurant.delivers_to_you) {
+        return finish(
+          "replied",
+          `${restaurant.name} (${restaurant.id}) is in ${restaurant.city} and does not deliver to ${deliver_to.city}. I did not add anything. Would you like something similar in ${deliver_to.city}?`,
+        );
+      }
+      if (wantsToOrder(text) && !restaurant.accepts_orders) {
+        return finish(
+          "replied",
+          `${restaurant.name} (${restaurant.id}) is closed and not taking orders now. I did not add anything. Would you like something from another restaurant?`,
+        );
+      }
+      onlyFrom = restaurant;
+      itsDishes = new Set((menu.result as unknown as MenuResult).dishes.map((d) => d.id));
+      lookups.learnMenu(menu.result as unknown as MenuResult);
+    } else if (menu.error.code === "NOT_FOUND") {
+      return finish(
+        "replied",
+        `There is no restaurant ${named.id}. Would you like me to look for a dish or cuisine?`,
+      );
+    }
+  } else if (named) {
+    const search = await callTool("search_restaurants", limited("search_restaurants", { query: named.name }));
+    if (search.ok) {
+      const result = search.result as unknown as SearchResult;
+      onlyFrom = result.restaurants.find((r) => r.name.toLowerCase() === named.name.toLowerCase()) ?? null;
+      if (!onlyFrom && named.certain && result.no_match?.reason === "UNKNOWN_NAME") {
+        return finish(
+          "replied",
+          `There is no restaurant named "${named.name}" on Twiggy, so I did not add anything. Would you like me to look for a dish or cuisine instead?`,
+        );
+      }
+      if (!onlyFrom && result.no_match) notes.push(`About ${named.name}: ${result.no_match.message}`);
+      lookups.learn(result);
+      // The search shows a few dishes only. The whole menu is needed to tell its dishes from others.
+      const menu = onlyFrom && (await tools.call("get_menu", { restaurant_id: onlyFrom.id }));
+      if (menu?.ok) {
+        itsDishes = new Set((menu.result as unknown as MenuResult).dishes.map((d) => d.id));
+        lookups.learnMenu(menu.result as unknown as MenuResult);
+      }
+    }
+  }
+  if (onlyFrom) {
+    notes.push(
+      `The user named the restaurant ${onlyFrom.name} (${onlyFrom.id}). Only dishes from it can be added in this message.`,
+    );
   }
 
   const offered = tools.definitions.filter((t) => t.name !== "place_order").map(forModel);
@@ -255,9 +352,34 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
         "The cart would be empty. Add the new dish first, or tell the user that the cart is empty.",
       );
     }
+    if (LOOKUP_TOOLS.includes(call.name)) {
+      if (lookups.repeats(call.name, args)) {
+        return reject(
+          "You already made this lookup, and its result is above. Act on it, or answer the user.",
+        );
+      }
+      const found = await callTool(call.name, args);
+      if (found.ok && call.name === "get_menu") lookups.sawMenu(found.result as unknown as MenuResult);
+      else if (found.ok) lookups.sawSearch(args, found.result as unknown as SearchResult);
+      return found;
+    }
     if (call.name !== "add_to_cart") return callTool(call.name, args);
     if (args.quantity === 0 && args.mode === "set") return removeDish(args, reject);
     if (leaving?.dish_id === args.dish_id) leaving = null;
+    const unwanted = wrongDish(args.dish_id);
+    if (unwanted) return reject(`${unwanted} Tell the user, and let them choose.`);
+    const swap = await swapFor(args);
+    if (typeof swap === "string") return reject(swap);
+    if (swap) {
+      sentToCart = swap;
+      const outcome = await callTool("add_to_cart", swap);
+      if (outcome.ok) {
+        leaving = null;
+        swapped = true;
+      }
+      return outcome;
+    }
+    sentToCart = args;
     const added = await callTool("add_to_cart", args);
     const old = leaving;
     // An add of quantity 0 succeeds without adding anything, so the cart itself is checked.
@@ -268,6 +390,59 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     return added;
   }
 
+  /** The arguments of the last `add_to_cart`, which a yes to a cart replacement repeats. */
+  let sentToCart: Record<string, unknown> = {};
+  /** The cart was changed by a swap and the user has not seen it yet. */
+  let swapped = false;
+
+  function wrongDish(dishId: unknown): string | null {
+    const dish = lookups.dishes.get(String(dishId));
+    if (onlyFrom && itsDishes.size && !itsDishes.has(String(dishId))) {
+      return `The user asked for ${onlyFrom.name}, and ${dish?.name ?? "this dish"} is from another restaurant.`;
+    }
+    if (picking && offeredBefore?.length && dish && !offeredBefore.includes(plainName(dish.name))) {
+      return `${dish.name} was not in your last offer.`;
+    }
+    return lookups.mismatch(dishId);
+  }
+
+  /**
+   * Turns an added dish into one atomic swap when the user asked for one, also when the model forgot the old dish or
+   * removed it separately. Returns the new arguments, null when this is no swap, or what the model must do first.
+   */
+  async function swapFor(args: Record<string, unknown>): Promise<Record<string, unknown> | string | null> {
+    const wished = recentlyAsked.some(wantsToSwap);
+    const given = args.replaces_dish_id ?? leaving?.dish_id;
+    if (given === undefined && (!wished || swapped)) return null;
+    const viewed = await tools.call("view_cart", {});
+    if (!viewed.ok) return "The cart could not be read. Try again.";
+    const cart = viewed.result as unknown as Cart;
+    if (!cart.items.length || !cart.restaurant || cart.cart_id === null)
+      return without(args, ["replaces_dish_id"]);
+    if (args.replaces_dish_id !== undefined && !wished && !recentlyAsked.some(wantsToRemove)) {
+      return "The user did not ask to replace a dish. Leave out replaces_dish_id.";
+    }
+    const old =
+      given === undefined
+        ? lineToSwap(text, cart.items, String(args.dish_id))
+        : cart.items.find((i) => i.dish_id === given);
+    if (!old) {
+      // A new quantity of a dish that is already there, such as "change it to two", is no swap.
+      if (cart.items.some((i) => i.dish_id === args.dish_id)) return null;
+      return `It is not clear which dish to replace. Set replaces_dish_id to one of these, or ask the user: ${cart.items.map((i) => `${i.dish_id} ${i.name}`).join(", ")}.`;
+    }
+    if (old.dish_id === args.dish_id) return null;
+    const { quantity, mode: _, ...rest } = args;
+    return {
+      ...rest,
+      replaces_dish_id: old.dish_id,
+      // Without a number from the user, the server keeps the old dish's quantity.
+      ...(statesQuantity(text) && quantity !== undefined && { quantity }),
+      ...(state.spendingLimit !== null && { max_total: state.spendingLimit }),
+      expected_cart: { cart_id: cart.cart_id, version: cart.version },
+    };
+  }
+
   async function removeDish(args: Record<string, unknown>, reject: (message: string) => ToolOutcome) {
     const viewed = await tools.call("view_cart", {});
     if (!viewed.ok) return reject("The cart could not be read. Try again.");
@@ -275,12 +450,13 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     if (cart.cart_id === null || !cart.restaurant || !cart.items.some((i) => i.dish_id === args.dish_id)) {
       return reject("This dish is not in the cart.");
     }
-    if (cart.items.length === 1) {
-      if (!recentlyAsked.some(wantsToRemove)) {
+    // In a swap, no dish leaves before the new one is in.
+    if (cart.items.length === 1 || recentlyAsked.some(wantsToSwap)) {
+      if (!recentlyAsked.some((said) => wantsToRemove(said) || wantsToSwap(said))) {
         return reject("The user did not ask to remove their last dish. Ask them first.");
       }
       leaving = args;
-      const note = "The cart's last dish. It is removed as soon as another dish is added, or when you reply.";
+      const note = "It stays in the cart until another dish takes its place, or until you reply.";
       const outcome: ToolOutcome = { ok: true, result: { will_be_removed: args.dish_id, note }, ms: 0 };
       record("add_to_cart", args, outcome);
       return outcome;
@@ -302,20 +478,41 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       add: args,
       expiresAt: new Date(now.getTime() + REPLACEMENT_MINUTES * 60_000).toISOString(),
     };
-    const quantity = typeof args.quantity === "number" ? args.quantity : 1;
     return finish(
       "awaiting_cart_replacement",
-      `Your cart has dishes from **${cart.restaurant.name}**, and a cart can hold one restaurant. Shall I empty it and add ${quantity} × ${cart.dish_name} from **${cart.new_restaurant.name}**? Reply **yes** to replace your cart. This does not place an order.`,
+      `Your cart has ${cart.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} from **${cart.restaurant.name}**, and a cart can hold one restaurant. Shall I empty it and add ${cart.quantity} × ${cart.dish_name} from **${cart.new_restaurant.name}**? Reply **yes** to replace your cart. This does not place an order.`,
     );
+  };
+
+  const withChatAllergies = () => ({
+    diet: turn.profile.diet,
+    allergens: [...new Set([...turn.profile.allergens, ...state.avoid])],
+  });
+  /** A changed cart is always shown, also when the model forgot to. */
+  const showCart = async (before: string) => {
+    const previewed = await callTool("preview_order", limited("preview_order", {}));
+    return previewed.ok
+      ? awaitYes(previewed.result as unknown as Preview, false, before)
+      : finish(
+          "replied",
+          `I swapped the dish, but the cart cannot be ordered yet. ${previewed.error.message}`,
+        );
   };
 
   const signal = AbortSignal.timeout(limits.turnTimeoutMs);
   try {
     for (let step = 0; step < limits.maxSteps; step++) {
       const answer = await askModel(turn.provider, emit, {
-        system: systemPrompt(turn.profile, state),
+        system: systemPrompt(turn.profile, state, [
+          ...notes,
+          ...(lookups.closed
+            ? [
+                "No more lookups in this message. Act on what you found, or tell the user why it is not possible.",
+              ]
+            : []),
+        ]),
         messages: [...turn.history, ...messages],
-        tools: offered,
+        tools: lookups.closed ? offered.filter((t) => !LOOKUP_TOOLS.includes(t.name)) : offered,
         maxOutputTokens: limits.maxOutputTokens,
         signal,
       });
@@ -328,8 +525,16 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
           `The model gave no usable answer (${stop}).`,
         );
       }
+      // It still wants to search after being stopped, so code answers instead.
+      if (lookups.closed && message.toolCalls.some((c) => LOOKUP_TOOLS.includes(c.name))) {
+        return swapped ? await showCart("") : finish("replied", lookups.explain(withChatAllergies()));
+      }
       messages.push(message);
       if (!message.toolCalls.length) {
+        if (swapped) return await showCart(message.text.trim());
+        if (leaving && recentlyAsked.some(wantsToSwap)) {
+          return finish("replied", `${message.text.trim()}\n\nYour cart has not changed.`);
+        }
         const removed = leaving && (await callTool("add_to_cart", leaving));
         const empty = removed?.ok && !(removed.result as unknown as Cart).items.length;
         const reply = message.text.trim();
@@ -345,7 +550,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
             ? refuse(`Not run: the user is looking at the ${preview ? "preview" : "question"}.`)
             : await runModelCall(call);
         if (!outcome.ok && outcome.error.code === "CART_HAS_OTHER_RESTAURANT") {
-          replace = { args: limited(call.name, call.arguments as object), details: outcome.error.details };
+          replace = { args: without(sentToCart, CODE_ONLY), details: outcome.error.details };
         }
         const previewed = outcome.ok && call.name === "preview_order";
         if (previewed) preview = outcome.result as unknown as Preview;
@@ -374,10 +579,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       { failure: error },
     );
   }
-  return finish(
-    "step_limit",
-    "Sorry, I could not finish that. Nothing was ordered. Could you say it in a simpler way?",
-  );
+  return swapped ? showCart("") : finish("step_limit", lookups.explain(withChatAllergies()));
 }
 
 async function askModel(

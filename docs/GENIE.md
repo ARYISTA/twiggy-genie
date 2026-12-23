@@ -31,6 +31,29 @@ to replace the cart. The outcome is `awaiting_cart_replacement`.
 - The model cannot empty the cart first to avoid the question. The last dish stays until a new one is in the cart or the
   turn ends, and it is removed only if the user's message asks for a removal or swap.
 
+## When a search leads nowhere
+
+A model that gets empty results tends to keep guessing. Code limits that for each message:
+
+- An empty search says why: unknown name, other cities only, closed, blocked by diet or allergies, or filters that are too
+  strict, with the nearest price or time. Diet, allergies and limits are never relaxed.
+- A repeated search is not run. After 3 empty or repeated lookups, or 6 lookups in all, the model loses the search tools
+  and must act or answer. If it still insists, code answers with the reasons.
+- "Something nice" gets a question without a model call.
+- A restaurant that the user names is looked up by code. If it does not exist, is closed or is in another city, code says
+  so. Nothing from another restaurant can be added in that message.
+- A dish is refused when the user asked for another one that is not available, for spicy food or for a faster delivery.
+  "The first one" can only mean a dish from the last offer.
+
+These rules read simple wording in English and Hinglish. Answers written by code are in English.
+
+## Swapping a dish
+
+A swap is one operation on the server: `add_to_cart` with `replaces_dish_id`. It checks the new dish, keeps the old
+quantity unless the user gives one, leaves other dishes alone, and undoes everything if any check or the budget fails.
+When the user asks for a swap and the model only adds the new dish, code finds the old one. If that is not clear, the
+user is asked. A swapped cart is always shown as a preview. From another restaurant, the question above comes first.
+
 ## Try it
 
 ```bash
