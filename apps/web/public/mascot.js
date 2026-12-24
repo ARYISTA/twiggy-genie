@@ -115,5 +115,8 @@ export function cheerOrder(first, dishes, petals) {
   if (first) shower([...new Set(dishes)].map(food), 7, 2, 70);
   cameo("celebrate", first ? "Your first order is in!" : "Order placed!", { ms: first ? 4200 : 3000 });
 }
-/** The server says that an order has arrived. @param {string} dish */
-export const cheerDelivery = (dish) => cameo("success", "Hot and fresh!", { dish, ms: 4200 });
+/** The server says that an order has arrived. @param {string} dish @param {import("./art.js").Sprite[]} petals */
+export function cheerDelivery(dish, petals) {
+  shower(petals, 24, 2, 540);
+  cameo("success", "Hot and fresh!", { dish, ms: 4200 });
+}

@@ -170,8 +170,10 @@ export function createClient({
     preview: () => call("POST", "/api/orders/preview", {}),
     /** @param {string} confirmation_id @returns {Promise<Contracts.PlaceOrderResult>} */
     placeOrder: (confirmation_id) => call("POST", "/api/orders", { confirmation_id }),
-    /** @returns {Promise<Contracts.Order[]>} */
+    /** @returns {Promise<Contracts.TrackedOrder[]>} */
     orders: async () => (await call("GET", "/api/orders")).orders,
+    /** Runs the simulator for one order at another speed. @param {string} id @param {Contracts.DemoSpeed} speed @returns {Promise<Contracts.TrackedOrder>} */
+    setSpeed: (id, speed) => call("POST", `/api/orders/${encodeURIComponent(id)}/speed`, { speed }),
     /** @param {string} id @returns {Promise<Contracts.Order>} */
     cancelOrder: (id) => call("POST", `/api/orders/${encodeURIComponent(id)}/cancel`),
     /** @returns {Promise<string>} */

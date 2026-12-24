@@ -2,7 +2,7 @@
 import { courier, food, route, steam } from "./art.js";
 import { go } from "./app.js";
 import { refresh } from "./cart.js";
-import { cheerDelivery, cheerOrder, mascot } from "./mascot.js";
+import { cheerDelivery, cheerOrder, hop, mascot } from "./mascot.js";
 import { cuisineOf } from "./shops.js";
 import { sound } from "./sound.js";
 import { alive, isStill, petals, pixels, reveal, scene } from "./stage.js";
@@ -10,6 +10,29 @@ import { api, app } from "./state.js";
 import { $, dialog, during, fill, h, plural, rupees, time, toast, words } from "./ui.js";
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+/** @type {Record<string, string>} */
+const STEP_NAMES = {
+  PLACED: "Order placed",
+  ACCEPTED: "Restaurant accepted",
+  PREPARING: "Preparing food",
+  OUT_FOR_DELIVERY: "Out for delivery",
+  DELIVERED: "Delivered",
+};
+/** Twiggy's pose and words for each status. @type {Record<string, [import("./mascot.js").Mood, string]>} */
+const REACTIONS = {
+  PLACED: ["greet", "Waiting for their yes."],
+  ACCEPTED: ["happy", "Cooking starts next."],
+  PREPARING: ["cook", "I am keeping an eye on the pan."],
+  OUT_FOR_DELIVERY: ["search", "I am watching the road."],
+  DELIVERED: ["success", "Dig in!"],
+  CANCELLED: ["confused", "Nothing is on its way."],
+};
+/** @type {[import("@twiggy/contracts").DemoSpeed, string][]} */
+const SPEEDS = [
+  [1, "Normal"],
+  [2, "2×"],
+  [5, "5×"],
+];
 const running = (/** @type {any} */ o) => !["DELIVERED", "CANCELLED"].includes(o.status);
 /** @type {Record<string, (name: string) => string>} */
 const HEADLINE = {
@@ -102,7 +125,7 @@ const pastOrder = (/** @type {any} */ o) =>
       null,
       h("b", null, o.restaurant.name),
       h("p", null, itemsOf(o)),
-      h("small", null, `Placed ${time(o.placed_at)}`),
+      h("small", null, `Placed ${time(o.placed_at)}${o.demo.accelerated ? ", demo simulation" : ""}`),
     ),
     h(
       "div",
@@ -111,6 +134,79 @@ const pastOrder = (/** @type {any} */ o) =>
       h("b", null, rupees(o.total)),
     ),
   );
+
+/** Time until the estimate that the customer got. @param {number} ms */
+function countdown(ms) {
+  if (ms <= 0) return "Any moment now";
+  const s = Math.ceil(ms / 1000);
+  const two = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  return s >= 3600
+    ? `${Math.floor(s / 3600)} h ${two(Math.floor((s % 3600) / 60))} min`
+    : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}
+/** Says that the simulation runs, or ran, faster than normal. @param {any} demo */
+const demoBadge = ({ accelerated, speed, server_speed }) =>
+  accelerated &&
+  h(
+    "p",
+    { class: "demo-badge" },
+    `Demo simulation${speed * server_speed > 1 ? `, ${speed * server_speed}× speed` : ""}`,
+  );
+
+/** The buttons stay on the page while the rest is drawn again, so they keep the focus. @param {string} id */
+function speedControl(id) {
+  const buttons = SPEEDS.map(([speed, label]) =>
+    h(
+      "button",
+      {
+        type: "button",
+        "data-speed": speed,
+        "aria-label": speed === 1 ? "Normal speed" : `${speed} times faster`,
+        onclick: (/** @type {any} */ e) =>
+          e.currentTarget.getAttribute("aria-pressed") !== "true" &&
+          // The whole control waits, not the button: a disabled button would lose the focus.
+          during(el, async () => {
+            changes++;
+            try {
+              const changed = await api.setSpeed(id, speed);
+              showOrders(app.orders.map((o) => (o.order_id === id ? changed : o)));
+            } catch (error) {
+              // It may have arrived in the meantime, or the answer was lost. The server knows.
+              poll();
+              throw error;
+            } finally {
+              changes++;
+            }
+          }),
+      },
+      label,
+    ),
+  );
+  const el = h(
+    "section",
+    { class: "demo", "aria-label": "Demo simulation" },
+    h(
+      "div",
+      null,
+      h("b", null, "Speed up delivery"),
+      h(
+        "p",
+        null,
+        "For demos. The simulated steps run faster, and cancelling closes sooner. The estimate stays the same.",
+      ),
+    ),
+    h("div", { class: "speeds", role: "group", "aria-label": "Simulation speed" }, buttons),
+  );
+  return {
+    el,
+    /** @param {any} order */
+    update(order) {
+      el.hidden = !running(order);
+      for (const b of buttons)
+        b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === order.demo.speed));
+    },
+  };
+}
 
 /** One order as a street from the kitchen to the door. @param {any} first */
 function tracker(first) {
@@ -153,9 +249,28 @@ function tracker(first) {
     () => {},
   );
   const text = h("div", { class: "told" });
-  const el = h("article", { class: "tracker" }, street, text);
+  const speeds = speedControl(first.order_id);
+  const el = h("article", { class: "tracker" }, street, text, speeds.el);
+  /** The end of a status that the server has already been asked about. */
+  let asked = "";
+  /** Runs every second. It moves the bar and the countdown, never the status. */
+  const tick = () => {
+    const now = Date.now();
+    const left = text.querySelector(".left");
+    if (left) left.textContent = countdown(Date.parse(order.estimated_delivery_at) - now);
+    const { stage } = order.demo;
+    if (!stage) return;
+    const [from, to] = [Date.parse(stage.from), Date.parse(stage.to)];
+    const done = to > from ? Math.min(1, Math.max(0, (now - from) / (to - from))) : 1;
+    text.querySelector(".steps .now i")?.style.setProperty("--done", done.toFixed(4));
+    if (now > to && asked !== stage.to) {
+      asked = stage.to;
+      poll();
+    }
+  };
   return {
     el,
+    tick,
     /** @param {any} next */
     update(next) {
       const before = order.status;
@@ -164,22 +279,29 @@ function tracker(first) {
       const at = STEPS.indexOf(next.status);
       const when = new Map(next.history.map((/** @type {any} */ s) => [s.status, s.at]));
       el.dataset.status = next.status;
+      const [mood, says] = REACTIONS[next.status] ?? ["idle", ""];
+      const twiggy = mascot(mood, 1, { dish: next.items[0]?.name ?? "" });
+      speeds.update(next);
       fill(
         text,
         h(
           "header",
           null,
+          twiggy,
           h(
             "div",
             { role: "status" },
             h("h3", { class: "display" }, HEADLINE[next.status]?.(name) ?? words(next.status)),
+            h("p", null, says),
+            demoBadge(next.demo),
           ),
           running(next) &&
             h(
               "p",
               { class: "eta" },
-              h("small", null, "Expected (simulated)"),
-              h("b", null, time(next.estimated_delivery_at)),
+              h("small", null, "Estimated arrival (simulated)"),
+              h("b", { class: "left" }),
+              h("small", null, `around ${time(next.estimated_delivery_at)}`),
             ),
         ),
         at >= 0 &&
@@ -190,7 +312,8 @@ function tracker(first) {
               h(
                 "li",
                 { class: i < at ? "done" : i === at ? "now" : "", "aria-current": i === at && "step" },
-                h("span", null, words(s)),
+                i === at && next.demo.stage && h("i", { "aria-hidden": "true" }),
+                h("span", null, STEP_NAMES[s]),
                 h("small", null, when.has(s) ? time(when.get(s)) : ""),
               ),
             ),
@@ -208,7 +331,9 @@ function tracker(first) {
             ),
         ),
       );
+      tick();
       if (before !== next.status) {
+        hop(twiggy);
         moving = !isStill() && waits() === false;
         if (["DELIVERED", "CANCELLED"].includes(next.status)) street.repaint(view());
         courier({ parked: waits() }).paintOn(rider);
@@ -263,15 +388,23 @@ export function orderPlaced() {
 function delivered(order) {
   sound.play("order_delivered");
   // Not visible when another page or the landing page is shown.
-  if ($("page-orders").checkVisibility()) cheerDelivery(order.items[0]?.name ?? "");
+  if ($("page-orders").checkVisibility()) cheerDelivery(order.items[0]?.name ?? "", petals());
   else toast(`Your order from ${order.restaurant.name} has arrived.`);
 }
 
-window.setInterval(() => {
+/** Goes up around every change of speed, so an older answer cannot undo what the user sees. */
+let changes = 0;
+function poll() {
   if (!app.profile || app.busy || document.hidden || !app.orders.some(running)) return;
   const mine = app.session;
+  const before = changes;
   api
     .orders()
-    .then((next) => mine === app.session && showOrders(next))
+    .then((next) => mine === app.session && before === changes && showOrders(next))
     .catch(() => {});
-}, 5000);
+}
+window.setInterval(poll, 5000);
+window.setInterval(() => {
+  if (document.hidden || !$("page-orders")?.checkVisibility()) return;
+  for (const street of streets.values()) street.tick();
+}, 1000);

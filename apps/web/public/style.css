@@ -1816,7 +1816,7 @@ button.switch {
     -3px 0 var(--ink);
 }
 .street {
-  height: 390px;
+  height: 340px;
   border-bottom: 3px solid var(--ink);
 }
 .rider {
@@ -1863,7 +1863,67 @@ button.switch {
   display: block;
 }
 .eta b {
-  font: 750 1.5rem/1.1 var(--display);
+  font: 750 1.9rem/1.1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.told header > [role="status"] {
+  margin-right: auto;
+}
+.told header > .mascot {
+  flex: none;
+}
+.told .steps li {
+  position: relative;
+}
+/* How much of the current status has passed. */
+.told .steps i {
+  --done: 0;
+  position: absolute;
+  top: -8px;
+  left: 0;
+  width: 100%;
+  height: 8px;
+  background: var(--leaf);
+  transform: scaleX(var(--done));
+  transform-origin: left top;
+  transition: transform 1s linear;
+}
+.demo-badge {
+  display: inline-block;
+  margin-top: var(--s2);
+  padding: 2px var(--s2);
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 0.82rem/1.5 var(--body);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s4) var(--s5);
+  border-top: 2px dotted var(--line);
+}
+.demo[hidden] {
+  display: none;
+}
+.demo p {
+  max-width: 56ch;
+  font-size: 0.88rem;
+  color: var(--soft);
+}
+.speeds {
+  display: flex;
+  flex: none;
+  gap: var(--s3);
+}
+.speeds button {
+  min-width: 64px;
+}
+.speeds [aria-pressed="true"] {
+  --face: var(--mango);
 }
 .history {
   margin-top: var(--s2);
@@ -2164,6 +2224,20 @@ button.switch {
     border-top: 0;
     border-left: 8px solid var(--line);
   }
+  .told .steps i {
+    top: 0;
+    left: -8px;
+    width: 8px;
+    height: 100%;
+    transform: scaleY(var(--done));
+  }
+  .demo {
+    display: grid;
+    padding: var(--s4);
+  }
+  .speeds button {
+    flex: 1;
+  }
   .told .steps .done {
     border-color: var(--leaf);
   }
@@ -2173,10 +2247,20 @@ button.switch {
   [data-status="DELIVERED"] .told .steps .now {
     border-color: var(--leaf);
   }
+  .told header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
   .told .eta {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--s2);
+    gap: 0 var(--s2);
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .told .eta small:first-child {
+    flex-basis: 100%;
   }
   .told .eta b {
     font-size: 1.15rem;
