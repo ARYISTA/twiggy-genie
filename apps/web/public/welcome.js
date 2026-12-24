@@ -9,6 +9,7 @@ import { sound } from "./sound.js";
 import { alive, icon, move, pixels, reveal, scene } from "./stage.js";
 import { api, app, CHAT, draft, keepDraft, store, TOKEN } from "./state.js";
 import { $, during, fill, h, plural } from "./ui.js";
+import { edited, microphone, render, showTongue, tongues, voicePanel } from "./voice.js";
 
 /** The words under the question. For a signed-in user, what waits for them. */
 function aside() {
@@ -37,7 +38,10 @@ function askGenie(text) {
 
 /** The home page. Logged-in users see it as well. @param {Element} root @param {boolean} arrived from another page */
 export function showLanding(root, arrived) {
+  const speaks = app.options.genie && microphone("home-mic");
   const ask = h("input", {
+    id: "home-text",
+    oninput: edited,
     "aria-label": "What do you feel like eating?",
     placeholder: "Dosa under ₹300, no peanuts",
     maxlength: 1000,
@@ -97,10 +101,12 @@ export function showLanding(root, arrived) {
                 askGenie(ask.value);
               },
             },
+            speaks,
             ask,
             h("button", { class: "primary" }, "Ask Genie"),
           ),
-          h("p", { class: "aside" }, aside()),
+          speaks && voicePanel("home-voice"),
+          h("div", { class: "under" }, speaks && tongues(), h("p", { class: "aside" }, aside())),
         ),
         h("div", { class: "star" }, mascot("idle", 3, { friendly: true }), pixels(cloud(), 4)),
       ),
@@ -127,7 +133,13 @@ export function showLanding(root, arrived) {
             pixels(genie("think"), 2),
           ),
           h("h3", null, "Tell Genie"),
-          h("p", null, "Type it the way you would say it. Change your mind as often as you like."),
+          h(
+            "p",
+            null,
+            speaks
+              ? "Type it or say it, in English or Hinglish. Change your mind as often as you like."
+              : "Type it the way you would say it. Change your mind as often as you like.",
+          ),
         ),
         h(
           "li",
@@ -198,6 +210,8 @@ export function showLanding(root, arrived) {
     ),
   );
   fill(root, page);
+  showTongue();
+  render();
   // One entrance: the words, then Genie rises.
   reveal(page.querySelector(".words"), 0.05);
   move(

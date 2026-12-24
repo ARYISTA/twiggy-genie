@@ -22,9 +22,11 @@ const SCRIPTS = [
   "profile",
   "shops",
   "sound",
+  "speech",
   "stage",
   "state",
   "ui",
+  "voice",
   "welcome",
 ];
 const FONTS = [

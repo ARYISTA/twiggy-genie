@@ -10,16 +10,28 @@ import { sound } from "./sound.js";
 import { alive, isStill, pixels, reveal } from "./stage.js";
 import { api, app, CHAT, draft, keepDraft, store } from "./state.js";
 import { $, during, fill, h, messageOf, rich, toast, words } from "./ui.js";
+import {
+  edited,
+  microphone,
+  readAloud,
+  render,
+  resetVoice,
+  sending,
+  voiceOptions,
+  voicePanel,
+} from "./voice.js";
 
 // ---------- Genie's face ----------
 
 /** @type {import("./art.js").Mood} */
 let mood = "idle";
 let moodTimer = 0;
+let saying = "";
 /** @param {import("./art.js").Mood} next @param {string} [says] @param {number} [backAfterMs] */
 function feel(next, says = "Ready for your order", backAfterMs = 0) {
   const changed = mood !== next;
   mood = next;
+  saying = says;
   clearTimeout(moodTimer);
   if (backAfterMs) moodTimer = window.setTimeout(() => feel("idle"), backAfterMs);
   const line = $("genie-says");
@@ -35,9 +47,25 @@ const faces = (/** @type {Element} */ el) => (el.classList.contains("whole") ? w
 const whole = (/** @type {number} */ f) => genie(mood, pose(mood, f));
 const head = (/** @type {number} */ f) => genieHead(mood, pose(mood, f));
 
+/** Genie's face before it began to listen or talk. @type {[import("./art.js").Mood, string] | null} */
+let beneath = null;
+/** Listening and talking cover the face for as long as they last. Null brings it back. @param {import("./art.js").Mood | null} next @param {string} [says] */
+export function wear(next, says = "") {
+  if (next) {
+    // A celebration would have ended by itself.
+    beneath ??= moodTimer && mood !== "idle" ? ["idle", "Ready for your order"] : [mood, saying];
+    feel(next, says);
+  } else if (beneath) {
+    const [before, words] = beneath;
+    beneath = null;
+    feel(before, words);
+  }
+}
+export const talkingHead = () => alive(head, 1, "genie-now");
+
 /** Genie notices something outside the chat. Its own work comes first. @param {import("./art.js").Mood} next @param {string} says @param {number} ms */
 export function react(next, says, ms) {
-  if (!app.busy && !document.querySelector(".choices")) feel(next, says, ms);
+  if (!app.busy && !beneath && !document.querySelector(".choices")) feel(next, says, ms);
 }
 
 // ---------- The page ----------
@@ -52,12 +80,15 @@ export function chatPage() {
       "div",
       { class: "counter" },
       h("div", { class: "keeper" }, alive(whole, 2, "genie-now whole"), h("p", { id: "genie-says" })),
+      voicePanel(),
       h(
         "form",
         {
           id: "composer",
+          class: app.options.genie ? "" : "off",
           onsubmit: (/** @type {any} */ e) => (e.preventDefault(), void send($("text").value)),
         },
+        app.options.genie && microphone(),
         h("textarea", {
           id: "text",
           rows: 1,
@@ -67,7 +98,8 @@ export function chatPage() {
           value: draft(),
           oninput: (/** @type {any} */ e) => {
             keepDraft(e.currentTarget.value);
-            react("greet", "I am listening", 2500);
+            edited();
+            react("greet", "Go on", 2500);
           },
           onkeydown: (/** @type {KeyboardEvent} */ e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.isComposing)
@@ -76,6 +108,7 @@ export function chatPage() {
         }),
         h("button", { class: "primary", id: "send" }, "Send"),
       ),
+      app.options.genie && voiceOptions(),
     ),
   );
 }
@@ -199,6 +232,7 @@ function greet() {
 
 export async function openChat() {
   const mine = app.session;
+  resetVoice();
   greet();
   feel("idle");
   setBusy(false);
@@ -238,6 +272,7 @@ function setBusy(/** @type {boolean} */ on) {
   /** @type {NodeListOf<HTMLButtonElement>} */
   const buttons = document.querySelectorAll(".choices button, .ideas button, [data-act]");
   for (const button of buttons) button.disabled = on || "blocked" in button.dataset;
+  render();
 }
 
 /** The names of the connection states. Also used by the waiting screen. @type {Record<import("./connect.js").ConnectionState, [string, string]>} */
@@ -256,6 +291,7 @@ export async function send(/** @type {string} */ raw) {
   if (!message || app.busy || !app.options.genie) return;
   const mine = app.session;
   go("genie");
+  sending();
   forgetChoices();
   setBusy(true);
   const box = $("text");
@@ -289,6 +325,8 @@ export async function send(/** @type {string} */ raw) {
   let reached = true;
   let placed = false;
   let refused = false;
+  /** The last event, with the complete reply. @type {any} */
+  let answer = null;
   try {
     // Asked before sending, because a message is sent only once.
     if (Date.now() - app.lastAnswer > MAY_SLEEP_AFTER_MS) {
@@ -326,6 +364,7 @@ export async function send(/** @type {string} */ raw) {
         feel("idle", "Talking");
       } else if (event.type === "restart") streamed = "";
       else if (event.type === "done") {
+        answer = event;
         fill(text, ...rich(event.reply));
         waiting =
           event.outcome === "awaiting_confirmation"
@@ -368,5 +407,7 @@ export async function send(/** @type {string} */ raw) {
     orderPlaced();
   }
   scrollDown();
+  // Only now is the text final. It is the text that the server has checked.
+  if (answer) readAloud(answer.reply, answer);
   if (matchMedia("(pointer: fine)").matches && !$("page-genie").hidden) box.focus();
 }

@@ -6,7 +6,7 @@ import { h } from "./ui.js";
 /** @typedef {import("./art.js").Mood} Mood */
 
 /** Moods in which something happens. The others move slowly. @type {Mood[]} */
-const BUSY = ["search", "cook", "celebrate", "greet", "happy", "success"];
+const BUSY = ["search", "cook", "celebrate", "greet", "happy", "success", "talk", "listen"];
 /** @param {Mood} mood @param {number} f */
 export const pose = (mood, f) => ({
   frame: BUSY.includes(mood) ? f >> 1 : f >> 2,

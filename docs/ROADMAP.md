@@ -13,7 +13,7 @@ A phase starts only when the one before it meets its criteria.
 | 6     | 40 intents and adversarial cases                             | All run end to end; no safety violations; every failure is reported                                                                                                 |
 | 7     | Deployment, security review, final documents                 | Public URL passes smoke tests; setup works from the README                                                                                                          |
 
-Phases 0 to 3 and 5 are complete, except for voice, which is optional and not built. Phase 4 is frozen. Phase 7 needs
+Phases 0 to 3 and 5 are complete, including optional voice. Phase 4 is frozen. Phase 7 needs
 the deployment.
 
 ## Phase 4 status
@@ -21,7 +21,7 @@ the deployment.
 | Item                        | State                                                                              |
 | --------------------------- | ---------------------------------------------------------------------------------- |
 | Implementation              | Complete                                                                           |
-| Automated tests             | 907 passing (417 unit, 380 integration, 105 security, 5 compatibility)             |
+| Automated tests             | 973 passing (461 unit, 402 integration, 105 security, 5 compatibility)             |
 | Scripted fake provider      | Tested                                                                             |
 | Full ordering flow          | One order placed with each real model, in the smoke test                           |
 | NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                    |

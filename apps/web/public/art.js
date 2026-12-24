@@ -713,7 +713,7 @@ export function food(name) {
 
 // ---------- People ----------
 
-/** @typedef {"idle" | "greet" | "think" | "search" | "cook" | "happy" | "confused" | "success" | "celebrate" | "help"} Mood */
+/** @typedef {"idle" | "greet" | "think" | "search" | "cook" | "happy" | "confused" | "success" | "celebrate" | "help" | "listen" | "talk"} Mood */
 
 /** A block seen slightly from the right and above: front, top and side. @param {Sprite} s @param {number} x @param {number} y @param {number} w @param {number} h @param {Paint} paint @param {number} [d] depth @param {number} [light] */
 function block(s, x, y, w, h, paint, d = 3, light = 0.62) {
@@ -764,7 +764,8 @@ function drawGenie(mood, f, blink, look, dish) {
   const glad = mood === "happy" || mood === "celebrate" || mood === "success";
   const up = mood === "celebrate" ? ([0, 1, 2, 1][f] ?? 0) : f % 2;
   // Searching turns the head from side to side. A confused head leans.
-  const turn = mood === "search" ? ([-2, -1, 2, 1][f] ?? 0) : mood === "confused" ? 1 : 0;
+  const turn =
+    mood === "search" ? ([-2, -1, 2, 1][f] ?? 0) : mood === "confused" || mood === "listen" ? 1 : 0;
 
   // The lamp.
   part((s) => {
@@ -828,6 +829,8 @@ function drawGenie(mood, f, blink, look, dish) {
   if (mood === "celebrate") (arm(-1, 8, 34 - up, 13, 47 - up), arm(1, 61, 34 - up, 56, 47 - up));
   if (mood === "happy") (arm(-1, 11, 42 - up, 14, 52), arm(1, 58, 42 - up, 54, 52));
   if (mood === "help") arm(-1, 14, 63);
+  // One hand behind the ear.
+  if (mood === "listen") arm(1, 60, 36 - up, 63, 50);
   if (mood === "greet") arm(1, 62 + ([0, 2, 0, -2][f] ?? 0), 33, 58, 47);
 
   // Chest and apron.
@@ -970,6 +973,16 @@ function drawGenie(mood, f, blink, look, dish) {
         .box(60, y + 12, 2, 2, "#ffb52a");
     });
   }
+  if (mood === "listen") {
+    arm(-1, 14, 60);
+    // Sound arrives from the side.
+    for (let i = 0; i <= f % 3; i++)
+      all.box(68 - i * 2, 26 - i * 2, 1, 5 + i * 4, i % 2 ? "#ea5638" : "#5c2a12");
+  } else if (mood === "talk") {
+    // Both hands help to explain.
+    arm(-1, 12, 56 - (f % 2) * 4, 14, 58);
+    arm(1, 58, 52 + (f % 2) * 4, 56, 58);
+  }
   if (mood === "happy") (spark(6, 30, f % 2), spark(65, 26, (f + 1) % 2));
   if (mood === "celebrate") {
     const rnd = dice("confetti");
@@ -1027,7 +1040,10 @@ function drawGenie(mood, f, blink, look, dish) {
         .box(m + 3, y + 10, 3, 1, INK)
         .box(m + 6, y + 11, 2, 1, INK);
     else if (mood === "think") all.box(m + 3, y + 10, 3, 3, INK);
-    else
+    else if (mood === "talk" && f !== 3) {
+      const open = [4, 2, 5][f] ?? 2;
+      all.box(m + 1, y + 10, 6, open, "#7a1a20").box(m + 2, y + 9 + open, 4, 1, "#fb8a62");
+    } else
       all
         .box(m + 1, y + 11, 6, 1, INK)
         .dot(m, y + 10, INK)
@@ -1411,7 +1427,7 @@ export function steam(frame) {
   }
   return s;
 }
-/** Small signs, 16 × 16. @param {"cart" | "chat" | "shops" | "orders" | "star" | "clock" | "chilli" | "check" | "bang" | "search" | "pin" | "leaf" | "home" | "sound" | "mute"} name */
+/** Small signs, 16 × 16. @param {"cart" | "chat" | "shops" | "orders" | "star" | "clock" | "chilli" | "check" | "bang" | "search" | "pin" | "leaf" | "home" | "sound" | "mute" | "mic" | "micoff"} name */
 export function sign(name) {
   const s = new Sprite(18, 18);
   if (name === "cart")
@@ -1510,6 +1526,16 @@ export function sign(name) {
     if (name === "sound")
       s.box(12, 7, 1, 5, INK).box(14, 5, 1, 2, INK).box(15, 7, 1, 5, INK).box(14, 12, 1, 2, INK);
     else s.line(12, 7, 16, 11, "#cf3428", 2).line(16, 7, 12, 11, "#cf3428", 2);
+    return s;
+  } else if (name === "mic" || name === "micoff") {
+    s.box(6, 1, 6, 10, R("tomato"), 0.85, 0.5).box(6, 4, 6, 1, INK).box(6, 6, 6, 1, INK);
+    s.outline();
+    s.box(3, 7, 1, 5, INK)
+      .box(14, 7, 1, 5, INK)
+      .box(4, 12, 10, 1, INK)
+      .box(8, 13, 2, 3, INK)
+      .box(5, 16, 8, 1, INK);
+    if (name === "micoff") s.line(2, 16, 16, 2, "#cf3428", 2);
     return s;
   } else if (name === "leaf") s.ball(9, 9, 7, 5, R("leaf"), { lift: 0.5 }).line(4, 13, 13, 5, "#d0ec92");
   return name === "check" || name === "bang" ? s : s.outline();

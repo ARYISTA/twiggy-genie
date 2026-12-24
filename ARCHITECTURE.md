@@ -102,6 +102,11 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - `sound.js` is the only file that plays sound. It makes the ten effects with Web Audio, so there are no sound files. It
   is muted at first, starts after a click or key press, and remembers the choice in `localStorage`. A sound that fails is
   ignored. Two effects never play over each other.
+- Voice is another way to fill the message box. `speech.js` listens and speaks with the browser's own functions and has no
+  page code; `voice.js` is the button, the panel and the options. A transcript is never sent by itself, so the server sees
+  a normal message and decides alone what a "yes" confirms. Only the last event's complete reply is read aloud, without
+  tool steps, addresses or sentences about the profile. The microphone closes after one sentence, and when the user leaves
+  the chat, the tab or the session.
 - `style.css` starts with the design tokens. `stage.js` holds all motion. It uses Motion's 5 kB (gzipped) browser build,
   and shows still pictures to people who asked their system for less motion.
 - Cart changes send the cart id and version that the user sees, so an outdated page cannot change a newer cart.

@@ -239,7 +239,11 @@ if (typeof window !== "undefined") {
   window.addEventListener("click", (e) => {
     const target = /** @type {Element | null} */ (e.target instanceof Element ? e.target : null);
     const control = target?.closest("button, a, summary, .chip, .tile");
-    if (control && !(/** @type {HTMLButtonElement} */ (control).disabled)) sound.play("button_click");
+    if (
+      control &&
+      !(/** @type {HTMLButtonElement} */ (control).disabled || control.hasAttribute("data-quiet"))
+    )
+      sound.play("button_click");
   });
   window.addEventListener("storage", (e) => {
     if (e.key === KEY) sound.reload();

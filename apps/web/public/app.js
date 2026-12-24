@@ -12,6 +12,7 @@ import { loadMenu, loadShops, menuPage, shopsPage } from "./shops.js";
 import { icon, pixels, reveal, settle } from "./stage.js";
 import { api, app, draft, keepDraft, store, TOKEN } from "./state.js";
 import { $, fill, h, messageOf, toast } from "./ui.js";
+import { quiet, render, resetVoice } from "./voice.js";
 import { showForm, showLanding } from "./welcome.js";
 
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
@@ -45,6 +46,8 @@ function show() {
   const atHome = !path || (!app.profile && !form);
   const arrived = shownBefore;
   shownBefore = true;
+  // Going from the home page to the chat also changes the message box, so this comes before the switch.
+  if (atHome || isHome() || (path && !/^genie\b/.test(path))) quiet();
   if (atHome !== isHome()) settle(atHome ? root : home);
   root.hidden = atHome;
   home.hidden = !atHome;
@@ -57,6 +60,7 @@ function show() {
     return showLanding(home, arrived);
   }
   fill(home);
+  render();
   if (!app.profile) {
     document.title = "Twiggy Genie: start";
     window.scrollTo(0, 0);
@@ -148,6 +152,7 @@ export async function enter() {
 }
 /** @param {string} path */
 function leave(path) {
+  resetVoice();
   app.session++;
   app.profile = app.cart = null;
   app.orders = [];

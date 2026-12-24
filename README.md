@@ -19,7 +19,7 @@ Three pieces share one set of server-side safety rules:
 | 2. Commerce API                               | Done                                                                                 |
 | 3. MCP server and `/api/eval/token`           | Done                                                                                 |
 | 4. Genie agent                                | Done and frozen; known limits are in [the evaluation](docs/EVALUATION.md#fourth-run) |
-| 5. Web app                                    | Done; voice is not built                                                             |
+| 5. Web app                                    | Done, with optional voice                                                            |
 | 6. Evaluations                                | NVIDIA passed 53 of 55 cases, with no safety violations                              |
 | 7. Release                                    | Docker image and [deployment guide](docs/DEPLOYMENT.md) ready; not deployed yet      |
 
@@ -51,6 +51,11 @@ After an update, run `npm run db:migrate` before `npm start`.
 | ![Genie shows its steps and waits for a yes](docs/screenshots/genie.png)         | ![Restaurants drawn as small storefronts](docs/screenshots/restaurants.png)         |
 | **Menu**                                                                         | **Tracking**                                                                        |
 | ![A menu with prices, allergens and quantity buttons](docs/screenshots/menu.png) | ![The courier moves when the order's status changes](docs/screenshots/tracking.png) |
+
+**Voice.** The microphone button, on the home page and in the chat, turns speech into text in the message box. You check it and press Send, so speech alone
+never orders anything. "Read aloud" is off until you turn it on. Both need a browser with speech support; tested in Google Chrome.
+Brave shows the microphone button but its speech service does not answer, so use Chrome there.
+The browser may send the sound to its own online service. Limits are in [the assumptions](docs/ASSUMPTIONS.md).
 
 It works the same on a phone:
 
