@@ -32,6 +32,7 @@ const STATUS: Record<ErrorCode, 400 | 401 | 404 | 409 | 422 | 429 | 500 | 503> =
   ORDER_FINISHED: 409,
   CONVERSATION_BUSY: 409,
   GENIE_UNAVAILABLE: 503,
+  VOICE_UNAVAILABLE: 503,
 };
 
 export function handleError(error: unknown, c: Context) {

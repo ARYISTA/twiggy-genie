@@ -5,9 +5,11 @@ import { providerFromConfig } from "@twiggy/genie";
 import { createApp } from "./app.ts";
 import { clientIp } from "./client-ip.ts";
 import { readConfig } from "./config.ts";
+import { voiceFromConfig } from "./voice/elevenlabs.ts";
 
 const config = readConfig(process.env);
 const llm = providerFromConfig(config);
+const voice = voiceFromConfig(config);
 const { db, pool } = connect(config.DATABASE_URL);
 const app = createApp(
   {
@@ -26,6 +28,7 @@ const app = createApp(
       ),
     allowedHosts: config.ALLOWED_HOSTS,
     llm,
+    voice,
   },
 );
 
@@ -33,6 +36,11 @@ const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.POR
   console.log(`Twiggy is running on http://${config.HOST}:${port}`);
   console.log(
     llm ? `Genie uses ${llm.model} at ${llm.name}.` : "Genie is off: set LLM_PROVIDER to turn it on.",
+  );
+  console.log(
+    !voice
+      ? "Voice uses the browser only: set ELEVENLABS_API_KEY for ElevenLabs."
+      : `Voice uses ElevenLabs${voice.speak ? "" : " for listening. Set ELEVENLABS_VOICE_ID for Twiggy's voice"}.`,
   );
 });
 

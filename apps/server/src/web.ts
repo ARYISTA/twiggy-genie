@@ -55,8 +55,11 @@ const TYPES: Record<string, string> = {
   woff2: "font/woff2",
 };
 
-/** The web app. It is a client of `/api` like any other and holds no rules. */
-export function webRoutes() {
+/**
+ * The web app. It is a client of `/api` like any other and holds no rules. `liveSpeech` is the one outside address that
+ * the page may connect to, for speech that the user is speaking.
+ */
+export function webRoutes(liveSpeech?: string) {
   const app = new Hono();
   // Only this server's own scripts and data. Text from the model or a menu can never run as code.
   const headers = secureHeaders({
@@ -66,7 +69,7 @@ export function webRoutes() {
       styleSrc: ["'self'"],
       imgSrc: ["'self'"],
       fontSrc: ["'self'"],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", ...(liveSpeech ? [liveSpeech] : [])],
       formAction: ["'self'"],
       baseUri: ["'none'"],
       frameAncestors: ["'none'"],

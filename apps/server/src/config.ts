@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { llmConfigSchema } from "@twiggy/genie";
+import { voiceConfigSchema } from "./voice/elevenlabs.ts";
 
 const positive = (fallback: number) => z.coerce.number().positive().default(fallback);
 
@@ -37,6 +38,7 @@ const schema = z.object({
   SIMULATOR_SPEED: positive(1),
   QUOTE_TTL_MINUTES: positive(10),
   ...llmConfigSchema.shape,
+  ...voiceConfigSchema.shape,
 });
 
 export function readConfig(env: Record<string, string | undefined>) {

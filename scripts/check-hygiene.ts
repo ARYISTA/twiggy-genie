@@ -14,7 +14,7 @@ const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"
 
 const datasetHashes = new Set(Object.values(manifest.files));
 const SECRETS =
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bnvapi-[\w-]{20,}|\bAIza[\w-]{35}|\bgsk_[A-Za-z0-9]{20,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{20,}/;
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bsk_[a-f0-9]{40,}|\bnvapi-[\w-]{20,}|\bAIza[\w-]{35}|\bgsk_[A-Za-z0-9]{20,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{20,}/;
 const RESTRICTED = /mcp\.swiggy\.com|SWIGGY_CLIENT_ID|cs_swiggy_tok/;
 
 const problems: string[] = [];

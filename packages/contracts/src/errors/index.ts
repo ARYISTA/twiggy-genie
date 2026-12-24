@@ -32,6 +32,7 @@ export const ERROR_CODES = [
   "ORDER_FINISHED",
   "CONVERSATION_BUSY",
   "GENIE_UNAVAILABLE",
+  "VOICE_UNAVAILABLE",
   "INTERNAL",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
