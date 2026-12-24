@@ -1,16 +1,20 @@
 // Voice in the chat and on the home page: the microphone, what Genie hears, and the choice to have replies read aloud.
 // Speech only fills the message box. The user reads it and presses Send, and from there it is a message like any other.
 import { talkingHead, wear } from "./chat.js";
+import { canRecord, createLiveListener, openMicrophone, reasonOf } from "./ears.js";
+import { createPlayer } from "./player.js";
+import { readable } from "./roman.js";
 import {
   createListener,
   createSpeaker,
   createVoiceSettings,
   LISTEN_LANGUAGES,
   pickVoice,
+  pieces,
   toSpeech,
 } from "./speech.js";
 import { icon } from "./stage.js";
-import { app, keepDraft } from "./state.js";
+import { api, app, keepDraft } from "./state.js";
 import { $, dialog, fill, h, toast } from "./ui.js";
 
 const browser = /** @type {any} */ (window);
@@ -33,8 +37,11 @@ let spoken = false;
 let permission = "unknown";
 let startedAt = 0;
 
-const listener = createListener({
-  Recognition: browser.SpeechRecognition ?? browser.webkitSpeechRecognition,
+/** The server's speech service has no more allowance, so it is not asked again until the page is loaded again. */
+let serviceDown = false;
+/** It failed just now. The next recording uses the browser's own recogniser, and the one after that tries again. */
+let restService = false;
+const hears = {
   onChange: () => {
     render();
     const { phase } = listener.state;
@@ -43,7 +50,29 @@ const listener = createListener({
     else if (phase === "idle") wear(null);
   },
   onText: heard,
+};
+const own = createListener({
+  Recognition: browser.SpeechRecognition ?? browser.webkitSpeechRecognition,
+  ...hears,
 });
+const live = createLiveListener({
+  supported: canRecord,
+  microphone: openMicrophone,
+  ticket: api.listen,
+  transcribe: api.transcribe,
+  Socket: WebSocket,
+  onDown: (reason) => {
+    if (reason === "quota" || reason === "setup") serviceDown = true;
+    else restService = own.supported;
+  },
+  ...hears,
+});
+/** Only for signed-in users, because the service has a daily limit. */
+const useService = () => Boolean(app.options?.voice?.listen && app.profile && live.supported && !serviceDown);
+const canListen = () => own.supported || useService();
+/** The one that is listening, or did so last. @type {typeof own | typeof live} */
+let listener = own;
+
 const speaker = createSpeaker({
   synth: browser.speechSynthesis,
   Utterance: browser.SpeechSynthesisUtterance,
@@ -54,6 +83,49 @@ const speaker = createSpeaker({
     render();
   },
 });
+const player = createPlayer({
+  context: () => new AudioContext(),
+  sound: api.speech,
+  onChange: ({ speaking }) => {
+    wear(speaking ? "talk" : null, "Talking");
+    render();
+  },
+});
+/** The server's voice has refused. The browser's voice then reads. */
+let voiceDown = false;
+const hasTwiggy = () => Boolean(app.options?.voice?.speak && app.profile && !voiceDown);
+const isSpeaking = () => speaker.speaking || player.speaking;
+/** Goes up with every text and every stop, so that a voice that answers late does not start. */
+let turn = 0;
+function stopSpeaking() {
+  turn++;
+  player.stop();
+  speaker.stop();
+}
+/** What the server reads at most in one piece. */
+const MOST_SPOKEN = 900;
+/** Twiggy's voice if the server has one and the user chose no other. Otherwise the browser's. @param {string} text */
+async function speak(text) {
+  stopSpeaking();
+  const mine = turn;
+  const { voice } = settings.get();
+  if (hasTwiggy() && !voice) {
+    const parts = pieces(text, MOST_SPOKEN);
+    const over = await player.speak(parts.length > 1 ? `${parts[0]} …` : (parts[0] ?? ""));
+    if (over.how === "blocked")
+      return toast("Your browser blocked the sound. Click anywhere, then ask Genie again.");
+    if (over.how !== "failed" || mine !== turn) return;
+    const reason = reasonOf(over.error);
+    voiceDown = reason === "quota" || reason === "setup";
+    if (speaker.supported)
+      toast("Twiggy's own voice is not available now. Your browser's voice reads instead.");
+    else return toast("The reply could not be read aloud. The text is in the chat.");
+    refreshOptions();
+  }
+  speaker.speak(text, { key: {}, voice });
+}
+/** The reply that was read last. @type {object | null} */
+let lastRead = null;
 
 /** @type {Record<import("./speech.js").ListenProblem, [string, string]>} */
 const PROBLEMS = {
@@ -64,13 +136,30 @@ const PROBLEMS = {
   "no-microphone": ["No microphone found", "Connect one and try again, or type your message."],
   network: [
     "The speech service did not answer",
-    "Some browsers, such as Brave, have none. Use Google Chrome, or type. Already in Chrome? Check your connection.",
+    "Some browsers, such as Brave, have none of their own. Use Google Chrome, or type. Already in Chrome? Check your connection.",
   ],
   "nothing-heard": ["I did not hear any words", "Press the microphone and try again, a little closer to it."],
   interrupted: ["Listening was interrupted", "Nothing was sent. Press the microphone to try again."],
   language: ["This browser cannot listen in this language", "Please type your message."],
+  "in-use": ["The microphone is busy", "Another app may be using it. Close that app and try again, or type."],
+  service: ["Twiggy's hearing had a problem", "The recording could not be written down."],
+  quota: ["Twiggy has listened enough for today", "The free allowance for speech is used up."],
   failed: ["Listening did not start", "Try again, or type your message."],
 };
+
+/** What to say about a problem, and what the user can do now. @param {import("./speech.js").ListenProblem} problem */
+function explain(problem) {
+  const [title, more] = PROBLEMS[problem];
+  if (problem === "service" || problem === "quota")
+    return [
+      title,
+      `${more} ${own.supported ? "Press the microphone again to use your browser's own, or type." : "Please type your message."}`,
+    ];
+  // Without its own service, a browser can still use the server's, but only for signed-in users.
+  if (problem === "network" && app.options?.voice?.listen && !app.profile)
+    return [title, "This browser has none of its own. Log in or press Try it now, then speak in the chat."];
+  return [title, more];
+}
 
 /** @returns {"IDLE" | "ASKING" | "LISTENING" | "TRANSCRIBING" | "READY_TO_SEND" | "PROCESSING" | "SPEAKING" | "ERROR"} */
 function state() {
@@ -79,29 +168,33 @@ function state() {
   if (phase === "listening") return "LISTENING";
   if (phase === "transcribing") return "TRANSCRIBING";
   if (problem) return "ERROR";
-  if (speaker.speaking) return "SPEAKING";
+  if (isSpeaking()) return "SPEAKING";
   if (app.busy && !atHome()) return spoken ? "PROCESSING" : "IDLE";
   return waiting() ? "READY_TO_SEND" : "IDLE";
 }
 
 // ---------- From speech to the message box ----------
 
+/** Hinglish is easier to read in English letters, also when the service wrote each language in its own. @param {string} text */
+const inOneScript = (text) => (settings.get().tongue === "hinglish" ? readable(text) : text);
 /** @param {string} text @param {{ unsure: boolean }} about */
 function heard(text, { unsure }) {
   const { box } = place();
   if (!box) return;
   const before = box.value;
-  box.value = [before.trim(), text].filter(Boolean).join(" ").slice(0, box.maxLength);
+  const whole = [before.trim(), inOneScript(text)].filter(Boolean).join(" ");
+  box.value = whole.slice(0, box.maxLength);
   // The home page hands its words over when they are sent. Until then the chat keeps its own.
   if (!atHome()) keepDraft(box.value);
   ready = {
     box,
     before,
-    note: /\p{Script=Devanagari}/u.test(text)
-      ? "Genie checks dish names, prices and allergies in English letters. Please retype those words."
-      : unsure
-        ? "I am not sure that I heard this right. Please read it carefully."
-        : `Read it, change it if you like, then press ${atHome() ? "Ask Genie" : "Send"}.`,
+    note:
+      whole.length > box.maxLength
+        ? "That was too long for one message, so the end is missing. Please shorten it."
+        : unsure
+          ? "I am not sure that I heard this right. Please read it carefully."
+          : `Read it, change it if you like, then press ${atHome() ? "Ask Genie" : "Send"}.`,
   };
   render();
   // On a phone this would open the keyboard over the text.
@@ -122,28 +215,36 @@ export function edited() {
 }
 
 function listen() {
-  speaker.stop();
+  stopSpeaking();
   startedAt = Date.now();
-  listener.start(LISTEN_LANGUAGES[settings.get().tongue]);
+  const { tongue } = settings.get();
+  listener.dismiss();
+  listener = useService() && !restService ? live : own;
+  restService = false;
+  listener.start(listener === live ? tongue : LISTEN_LANGUAGES[tongue]);
 }
 function pressMicrophone() {
   const { phase } = listener.state;
   // The second half of a double click must not end what the first half began.
   if (phase !== "idle")
     return void (Date.now() - startedAt > 600 && phase === "listening" && listener.stop());
-  if (settings.get().explained) return listen();
+  player.unlock();
+  const service = useService() && !restService;
+  if (settings.get()[service ? "explainedService" : "explained"]) return listen();
   const el = dialog(
     "",
     h("h2", null, "Talk to Twiggy"),
     h(
       "p",
       null,
-      "Your browser turns your speech into text. Chrome and some other browsers send the sound to their own online speech service for this.",
+      service
+        ? "ElevenLabs, an online speech service, turns your speech into text. Your browser sends the sound there while you speak. If that fails, it goes through Twiggy's server instead."
+        : "Your browser turns your speech into text. Chrome and some other browsers send the sound to their own online speech service for this.",
     ),
     h(
       "p",
       null,
-      "Twiggy keeps no recording. The microphone is on only while you see “Listening”, for one sentence at a time. Genie gets nothing until you send it.",
+      "Twiggy keeps no recording. The microphone is on only while you see “Listening”. It closes when you press Done or stop speaking. Genie gets nothing until you send it.",
     ),
     h(
       "div",
@@ -155,7 +256,7 @@ function pressMicrophone() {
           class: "primary",
           "data-quiet": true,
           onclick: () => {
-            settings.set({ explained: true });
+            settings.set(service ? { explainedService: true } : { explained: true });
             el.close();
             listen();
           },
@@ -170,17 +271,19 @@ function pressMicrophone() {
 
 /** A message is on its way. Whatever was being said or heard is over. */
 export function sending() {
+  // The click that sends is also the browser's permission to play the answer.
+  if (settings.get().aloud) player.unlock();
   spoken = waiting() !== null;
   ready = null;
   listener.cancel();
   listener.dismiss();
-  speaker.stop();
+  stopSpeaking();
 }
 /** Closes the microphone and ends the reading, because the user leaves the chat. */
 export function quiet() {
   listener.cancel();
   listener.dismiss();
-  speaker.stop();
+  stopSpeaking();
 }
 /** Forgets everything about this conversation. */
 export function resetVoice() {
@@ -194,19 +297,27 @@ export function resetVoice() {
  * still changing. @param {string} reply @param {object} key the same one is read only once
  */
 export function readAloud(reply, key) {
-  const { aloud, voice } = settings.get();
-  if (!aloud || listener.state.phase !== "idle" || document.hidden || atHome() || $("page-genie").hidden)
+  if (
+    !settings.get().aloud ||
+    key === lastRead ||
+    listener.state.phase !== "idle" ||
+    document.hidden ||
+    atHome() ||
+    $("page-genie").hidden
+  )
     return;
   const addresses = app.profile?.addresses ?? [];
   const secrets = [app.profile?.email ?? "", ...addresses.map((/** @type {any} */ a) => a.line)];
-  speaker.speak(toSpeech(reply, secrets), { key, voice });
+  lastRead = key;
+  const text = toSpeech(reply, secrets);
+  if (text) void speak(text);
 }
 
 // ---------- What is shown ----------
 
 /** Beside the message box. Nothing when this browser cannot listen. */
 export const microphone = (id = "mic") =>
-  listener.supported &&
+  canListen() &&
   h("button", {
     type: "button",
     id,
@@ -265,9 +376,9 @@ export function render() {
               : now === "PROCESSING"
                 ? ["Genie is working", ""]
                 : now === "SPEAKING"
-                  ? ["Reading aloud", "", button("Stop", () => speaker.stop(), "primary")]
+                  ? ["Reading aloud", "", button("Stop", () => stopSpeaking(), "primary")]
                   : now === "ERROR" && problem
-                    ? [...PROBLEMS[problem], button("Close", () => listener.dismiss())]
+                    ? [...explain(problem), button("Close", () => listener.dismiss())]
                     : ["", ""]
     );
     const words = h("p", { class: "heard" });
@@ -286,14 +397,26 @@ export function render() {
     drawn = { box, name, words };
     if (held) (box.querySelector("button") ?? text)?.focus();
   }
-  const heardSoFar = now === "LISTENING" || now === "TRANSCRIBING" ? interim : "";
-  if (drawn.words.textContent !== heardSoFar) drawn.words.textContent = heardSoFar;
+  const heardSoFar = now === "LISTENING" || now === "TRANSCRIBING" ? inOneScript(interim) : "";
+  if (drawn.words.textContent !== heardSoFar) {
+    drawn.words.textContent = heardSoFar;
+    // The newest words of a long sentence stay in view.
+    drawn.words.scrollTop = drawn.words.scrollHeight;
+  }
 }
 
-/** An example in the way the user speaks. @type {Record<string, { english: string, hinglish: string }>} */
+/** An example in the way the user speaks. @type {Record<string, Record<import("./speech.js").Tongue, string>>} */
 const EXAMPLES = {
-  text: { english: "What are you craving?", hinglish: "Ek masala dosa add kar do" },
-  "home-text": { english: "Dosa under ₹300, no peanuts", hinglish: "₹300 ke andar dosa, no peanuts" },
+  text: {
+    english: "What are you craving?",
+    hinglish: "Ek masala dosa add kar do",
+    hindi: "एक मसाला डोसा ऐड कर दो",
+  },
+  "home-text": {
+    english: "Dosa under ₹300, no peanuts",
+    hinglish: "₹300 ke andar dosa, no peanuts",
+    hindi: "₹300 के अंदर डोसा",
+  },
 };
 /** Shows the chosen language in the chat and on the home page. */
 export function showTongue() {
@@ -302,15 +425,16 @@ export function showTongue() {
     b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.tongue === tongue));
   for (const [id, example] of Object.entries(EXAMPLES)) {
     const box = $(id);
-    if (box) box.placeholder = example[listener.supported ? tongue : "english"];
+    if (box) box.placeholder = example[canListen() ? tongue : "english"];
   }
 }
-/** English or Hinglish. Nothing when this browser cannot listen. */
+/** English, Hinglish or Hindi. Nothing when this browser cannot listen. */
 export function tongues() {
-  if (!listener.supported) return false;
+  if (!canListen()) return false;
   const buttons = /** @type {const} */ ([
     ["english", "English"],
     ["hinglish", "Hinglish"],
+    ["hindi", "हिन्दी"],
   ]).map(([id, name]) =>
     h(
       "button",
@@ -334,7 +458,7 @@ export function voiceOptions() {
         const on = !settings.get().aloud;
         settings.set({ aloud: on });
         if (on) say("I will read my replies aloud.");
-        else speaker.stop();
+        else stopSpeaking();
         show();
       },
     },
@@ -352,7 +476,8 @@ export function voiceOptions() {
   const hint = h("small", { class: "hint" });
   const say = (/** @type {string} */ text) => {
     listener.cancel();
-    speaker.speak(text, { key: {}, voice: settings.get().voice });
+    player.unlock();
+    void speak(text);
   };
   function show() {
     const now = settings.get();
@@ -361,27 +486,35 @@ export function voiceOptions() {
     const all = speaker.voices();
     const useful = all.filter((v) => /^(en|hi)\b/i.test(v.lang.replace("_", "-")));
     const automatic = pickVoice(all);
+    const twiggy = hasTwiggy();
     fill(
       choice,
-      h("option", { value: "" }, automatic ? `Automatic: ${automatic.name}` : "Automatic"),
+      h(
+        "option",
+        { value: "" },
+        twiggy ? "Twiggy" : automatic ? `Automatic: ${automatic.name}` : "Automatic",
+      ),
       (useful.length ? useful : all).map((v) =>
         h("option", { value: v.voiceURI }, `${v.name} (${v.lang}${v.localService ? "" : ", online"})`),
       ),
     );
     // A voice that is gone falls back to the automatic one, but the choice is kept for when it returns.
     choice.value = all.some((v) => v.voiceURI === now.voice) ? now.voice : "";
-    choice.hidden = !now.aloud || !all.length;
+    choice.hidden = !now.aloud || !(all.length || twiggy);
     const used = pickVoice(all, now.voice);
     hint.textContent = !now.aloud
       ? ""
-      : !used
-        ? "This device offers no voice yet, so replies may stay silent."
-        : [
-            !/^(en|hi).IN$/i.test(used.lang) && "No Indian voice is in use, so Hindi words may sound wrong.",
-            !used.localService && "This voice sends the reply's text to your browser's online service.",
-          ]
-            .filter(Boolean)
-            .join(" ");
+      : twiggy && !choice.value
+        ? "ElevenLabs, an online service, makes this voice from the reply's text."
+        : !used
+          ? "This device offers no voice yet, so replies may stay silent."
+          : [
+              !/^(en|hi).IN$/i.test(used.lang) &&
+                "No Indian voice is in use, so Hindi words may sound wrong.",
+              !used.localService && "This voice sends the reply's text to your browser's online service.",
+            ]
+              .filter(Boolean)
+              .join(" ");
   }
   if (speaker.supported && browser.speechSynthesis.addEventListener) {
     browser.speechSynthesis.removeEventListener("voiceschanged", refreshVoices);
@@ -394,7 +527,7 @@ export function voiceOptions() {
     { class: "voice-options" },
     tongues() ||
       h("small", { class: "hint" }, "This browser cannot turn speech into text. Typing works as always."),
-    speaker.supported && [aloud, choice, hint],
+    (speaker.supported || hasTwiggy()) && [aloud, choice, hint],
   );
 }
 let refreshOptions = () => {};
@@ -409,7 +542,7 @@ window.addEventListener("pagehide", quiet);
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
   if (listener.state.phase !== "idle") listener.cancel();
-  else if (speaker.speaking) speaker.stop();
+  else if (isSpeaking()) stopSpeaking();
 });
 // Only tells what the browser already decided. It does not open the microphone.
 navigator.permissions

@@ -2,7 +2,7 @@
 
 /**
  * @import * as Contracts from "@twiggy/contracts"
- * @typedef {{ genie: boolean, diets: Contracts.Diet[], allergens: string[], cities: { name: Contracts.City, lat: number, lng: number }[] }} Options
+ * @typedef {{ genie: boolean, voice: { listen: boolean, speak: boolean }, diets: Contracts.Diet[], allergens: string[], cities: { name: Contracts.City, lat: number, lng: number }[] }} Options
  * @typedef {{ conversation_id: string, awaiting_confirmation: boolean, awaiting_cart_replacement: boolean, turns: { user: string, reply: string, trace: Contracts.TraceEntry[] }[] }} Conversation
  */
 
@@ -62,18 +62,22 @@ export function createClient({
 } = {}) {
   let bearer = token;
 
-  /** @param {string} method @param {string} path @param {unknown} [body] */
-  async function open(method, path, body) {
+  /** @param {string} method @param {string} path @param {unknown} [body] JSON, or bytes as they are @param {AbortSignal} [signal] */
+  async function open(method, path, body, signal) {
+    const bytes = body instanceof Uint8Array;
     /** @type {Record<string, string>} */
     const headers = {};
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (body !== undefined) headers["Content-Type"] = bytes ? "application/octet-stream" : "application/json";
     let response;
     try {
       response = await send(path, {
         method,
         headers,
-        ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...(body !== undefined && {
+          body: bytes ? /** @type {Uint8Array<ArrayBuffer>} */ (body) : JSON.stringify(body),
+        }),
+        ...(signal && { signal }),
       });
     } catch {
       throw new ApiError(0, "NETWORK", "No answer from the server. Check your connection.");
@@ -92,9 +96,9 @@ export function createClient({
       error?.details,
     );
   }
-  /** @param {string} method @param {string} path @param {unknown} [body] @returns {Promise<any>} */
-  const call = async (method, path, body) => {
-    const text = await (await open(method, path, body)).text();
+  /** @param {string} method @param {string} path @param {unknown} [body] @param {AbortSignal} [signal] @returns {Promise<any>} */
+  const call = async (method, path, body, signal) => {
+    const text = await (await open(method, path, body, signal)).text();
     return text ? JSON.parse(text) : null;
   };
   /** @param {string} path @param {unknown} body */
@@ -178,6 +182,16 @@ export function createClient({
     skipStep: (id, from) => call("POST", `/api/orders/${encodeURIComponent(id)}/skip`, { from }),
     /** @param {string} id @returns {Promise<Contracts.Order>} */
     cancelOrder: (id) => call("POST", `/api/orders/${encodeURIComponent(id)}/cancel`),
+    /** A one-time address for one recording. @param {string} tongue @param {AbortSignal} signal @returns {Promise<Contracts.ListenTicket>} */
+    listen: (tongue, signal) => call("POST", "/api/voice/listen", { tongue }, signal),
+    /** @param {Uint8Array<ArrayBuffer>} audio @param {string} tongue @param {AbortSignal} signal @returns {Promise<string>} */
+    transcribe: async (audio, tongue, signal) =>
+      (await call("POST", `/api/voice/transcribe?tongue=${tongue}`, audio, signal)).text,
+    /** Genie's own voice, while it is being made. @param {string} text @param {AbortSignal} signal */
+    speech: async (text, signal) =>
+      /** @type {ReadableStream<Uint8Array>} */ (
+        (await open("POST", "/api/voice/speak", { text }, signal)).body
+      ),
     /** @returns {Promise<string>} */
     startChat: async () => (await call("POST", "/api/genie/conversations")).conversation_id,
     /** @param {string} id @returns {Promise<Conversation>} */

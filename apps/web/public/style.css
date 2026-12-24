@@ -1586,6 +1586,8 @@ button.switch {
   color: var(--ink);
   font-weight: 600;
   overflow-wrap: anywhere;
+  max-height: 5.6em;
+  overflow-y: auto;
 }
 :is(#voice, #home-voice) .actions {
   display: flex;

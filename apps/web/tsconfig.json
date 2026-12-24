@@ -8,6 +8,8 @@
     "allowJs": true,
     "checkJs": true,
     "strict": true,
+    // The server serves roman.js of packages/genie beside the page's own files.
+    "rootDirs": ["public", "../../packages/genie/src"],
     "noUncheckedIndexedAccess": true,
     "allowImportingTsExtensions": true,
     "noEmit": true

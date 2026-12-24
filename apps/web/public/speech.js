@@ -1,16 +1,21 @@
-// Speech without any page code: listening to one sentence, and reading a reply aloud. Both use what the browser offers.
+// Speech without any page code: listening, and reading a reply aloud. This file uses only what the browser itself offers.
+// ears.js and player.js do the same through the server's speech service.
 // A transcript is only text for the message box. Nothing here can send it, and nothing here knows about carts or orders.
 
 // ---------- Listening ----------
 
 /**
- * What the recogniser is asked for. Both are Indian English on purpose. With "hi-IN" Chrome writes Hinglish in
- * Devanagari, and Genie's own checks for dish names, prices and allergies read Latin letters. "en-IN" writes
- * "Mujhe do masala dosa add kar do". No setting guarantees that mixed sentences are heard correctly.
+ * What the browser's recogniser is asked for. Hinglish is Indian English on purpose: with "en-IN" Chrome writes
+ * "Mujhe do masala dosa add kar do", and with "hi-IN" it writes everything in Devanagari. No setting guarantees that
+ * mixed sentences are heard correctly.
  */
-export const LISTEN_LANGUAGES = /** @type {const} */ ({ english: "en-IN", hinglish: "en-IN" });
+export const LISTEN_LANGUAGES = /** @type {const} */ ({
+  english: "en-IN",
+  hinglish: "en-IN",
+  hindi: "hi-IN",
+});
 /** @typedef {keyof typeof LISTEN_LANGUAGES} Tongue */
-/** @typedef {"denied" | "no-microphone" | "network" | "nothing-heard" | "interrupted" | "language" | "failed"} ListenProblem */
+/** @typedef {"denied" | "no-microphone" | "network" | "nothing-heard" | "interrupted" | "language" | "in-use" | "service" | "quota" | "failed"} ListenProblem */
 /** @typedef {{ phase: "idle" | "asking" | "listening" | "transcribing", interim: string, hearing: boolean, problem: ListenProblem | null }} Listening */
 
 /** @type {Record<string, ListenProblem>} */
@@ -23,7 +28,9 @@ const PROBLEMS = {
   aborted: "interrupted",
   "language-not-supported": "language",
 };
-const MOST_MS = 45_000;
+const MOST_MS = 90_000;
+/** A pause this long means that the user has finished. */
+const PAUSE_MS = 6000;
 /** Some browsers never answer after "stop", or never say that they have ended. */
 const ANSWER_MS = 4000;
 const UNSURE_BELOW = 0.5;
@@ -55,7 +62,7 @@ export function readResults(results) {
 }
 
 /**
- * Listens to one sentence at a time.
+ * Listens with the browser's own recogniser until the user presses Done or stops speaking.
  * @param {{
  *   Recognition: (new () => any) | null | undefined,
  *   onChange: (state: Listening) => void,
@@ -77,19 +84,27 @@ export function createListener({ Recognition, onChange, onText }) {
     /** Call this only from a click or key press. Does nothing while it is already listening. @param {string} lang */
     start(lang) {
       if (!Recognition || session) return false;
-      const heard = { text: "", final: false, unsure: false };
+      /** Some browsers end after each pause and are then started again. These are the words from before that. */
+      let earlier = "";
+      let unsure = false;
+      let heard = { text: "", final: false, unsure: false };
       /** @type {ListenProblem | null} */
       let problem = null;
       /** @type {any} */
       let recognition = null;
+      let stopping = false;
       /** @type {ReturnType<typeof setTimeout> | undefined} */
-      let timer;
+      let most;
+      /** @type {ReturnType<typeof setTimeout> | undefined} */
+      let pause;
+      const all = () => tidy(`${earlier} ${heard.text}`);
       /** Every end comes through here once. Later events of this session are ignored. @param {boolean} keep */
       const finish = (keep) => {
         if (session !== mine) return;
         session = null;
-        clearTimeout(timer);
-        const text = keep ? heard.text : "";
+        clearTimeout(most);
+        clearTimeout(pause);
+        const text = keep ? all() : "";
         change({
           phase: "idle",
           interim: "",
@@ -97,7 +112,7 @@ export function createListener({ Recognition, onChange, onText }) {
           problem: !keep || text ? null : (problem ?? "nothing-heard"),
         });
         // Words that the browser never called final are kept, but marked.
-        if (text) onText(text, { unsure: heard.unsure || !heard.final });
+        if (text) onText(text, { unsure: unsure || heard.unsure || (Boolean(heard.text) && !heard.final) });
       };
       const abort = () => {
         try {
@@ -106,15 +121,19 @@ export function createListener({ Recognition, onChange, onText }) {
           // It had ended already.
         }
       };
-      /** The words are on their way. @param {number} most ms to wait for them */
-      const closing = (most) => {
-        clearTimeout(timer);
-        timer = setTimeout(() => (finish(true), abort()), most);
-        if (state.phase !== "transcribing") change({ phase: "transcribing", hearing: false });
+      const quiet = () => {
+        clearTimeout(pause);
+        pause = setTimeout(mine.stop, PAUSE_MS);
       };
       const mine = {
         stop() {
-          closing(ANSWER_MS);
+          if (stopping) return;
+          stopping = true;
+          clearTimeout(pause);
+          clearTimeout(most);
+          // The words are on their way, but some browsers never send them.
+          most = setTimeout(() => (finish(true), abort()), ANSWER_MS);
+          change({ phase: "transcribing", hearing: false });
           try {
             recognition.stop();
           } catch {
@@ -126,31 +145,49 @@ export function createListener({ Recognition, onChange, onText }) {
           abort();
         },
       };
-      session = mine;
-      change({ phase: "asking", interim: "", hearing: false, problem: null });
-      try {
-        recognition = new Recognition();
-        recognition.lang = lang;
-        // One sentence, then the microphone is off again.
-        recognition.continuous = false;
-        recognition.interimResults = true;
-        recognition.maxAlternatives = 1;
+      const listen = () => {
+        const own = (recognition = new Recognition());
+        own.lang = lang;
+        own.continuous = true;
+        own.interimResults = true;
+        own.maxAlternatives = 1;
         const on = (/** @type {string} */ event, /** @type {(e: any) => void} */ work) =>
-          (recognition[`on${event}`] = (/** @type {any} */ e) => session === mine && work(e));
+          (own[`on${event}`] = (/** @type {any} */ e) => session === mine && recognition === own && work(e));
         on("start", () => {
           if (state.phase !== "asking") return;
           change({ phase: "listening" });
-          timer = setTimeout(mine.stop, MOST_MS);
+          most = setTimeout(mine.stop, MOST_MS);
         });
         on("speechstart", () => state.phase === "listening" && change({ hearing: true }));
-        on("speechend", () => state.phase === "listening" && closing(2 * ANSWER_MS));
+        on("speechend", () => {
+          if (state.phase !== "listening") return;
+          change({ hearing: false });
+          quiet();
+        });
         on("result", (e) => {
-          Object.assign(heard, readResults(e.results));
-          change({ interim: heard.text });
+          heard = readResults(e.results);
+          change({ interim: all() });
+          if (!stopping) quiet();
         });
         on("error", (e) => (problem = PROBLEMS[e.error] ?? "failed"));
-        on("end", () => finish(true));
-        recognition.start();
+        on("end", () => {
+          if (stopping || problem || !heard.text) return finish(true);
+          // Only a pause. What was said stays, and listening goes on.
+          earlier = all();
+          unsure ||= heard.unsure || !heard.final;
+          heard = { text: "", final: false, unsure: false };
+          try {
+            listen();
+          } catch {
+            finish(true);
+          }
+        });
+        own.start();
+      };
+      session = mine;
+      change({ phase: "asking", interim: "", hearing: false, problem: null });
+      try {
+        listen();
       } catch {
         problem = "failed";
         finish(true);
@@ -172,6 +209,8 @@ const ON_SCREEN = "That part is on your screen.";
 /** Sentences about the user's own profile are not for everyone in the room. */
 const PRIVATE =
   /\b(your|you are|you re|you have|aap|aapka|aapki)\b.*\b(profile|e-?mail|phone|address|allerg\w*|diet|jain|vegetarian|eggetarian|budget)\b|\S+@\S+\.\w+/iu;
+/** The same in Devanagari, where \b does not work. */
+const PRIVATE_HINDI = /आप.*(?:प्रोफ|एलर्जी|बजट|डाइट|पता|पते|ईमेल|फ़ोन|फोन)/u;
 
 /**
  * A reply as it should sound: no markup, ids, links or pictures, "₹300" as "300 rupees", and nothing from the profile.
@@ -211,7 +250,7 @@ export function toSpeech(reply, secrets = []) {
   /** @type {string[]} */
   const said = [];
   for (const sentence of sentences(lines.join(" "))) {
-    const next = PRIVATE.test(sentence) ? ON_SCREEN : sentence;
+    const next = PRIVATE.test(sentence) || PRIVATE_HINDI.test(sentence) ? ON_SCREEN : sentence;
     if (next !== ON_SCREEN || said.at(-1) !== ON_SCREEN) said.push(next);
   }
   return said.join(" ");
@@ -257,8 +296,8 @@ export function pickVoice(voices, chosen = "", text = "") {
 }
 
 const KEY = "twiggy.voice";
-/** @type {{ aloud: boolean, voice: string, tongue: Tongue, explained: boolean }} */
-const START = { aloud: false, voice: "", tongue: "english", explained: false };
+/** `explained` and `explainedService`: the user has read where the sound goes. @type {{ aloud: boolean, voice: string, tongue: Tongue, explained: boolean, explainedService: boolean }} */
+const START = { aloud: false, voice: "", tongue: "english", explained: false, explainedService: false };
 /** Choices about voice, kept on this device. @param {() => Pick<Storage, "getItem" | "setItem">} storage */
 export function createVoiceSettings(storage) {
   const read = () => {
@@ -271,6 +310,7 @@ export function createVoiceSettings(storage) {
           Object.hasOwn(LISTEN_LANGUAGES, saved.tongue) ? saved.tongue : START.tongue
         ),
         explained: saved.explained === true,
+        explainedService: saved.explainedService === true,
       };
     } catch {
       return { ...START };

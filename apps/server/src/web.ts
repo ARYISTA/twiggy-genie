@@ -16,9 +16,11 @@ const SCRIPTS = [
   "cart",
   "chat",
   "connect",
+  "ears",
   "header",
   "mascot",
   "orders",
+  "player",
   "profile",
   "shops",
   "sound",
@@ -28,6 +30,7 @@ const SCRIPTS = [
   "ui",
   "voice",
   "welcome",
+  "worklet",
 ];
 const FONTS = [
   "anek-latin-latin-wght-normal",
@@ -39,6 +42,8 @@ const FILES: Record<string, URL> = {
   ...Object.fromEntries(Object.entries(PAGES).map(([path, file]) => [path, new URL(file, ROOT)])),
   ...Object.fromEntries(SCRIPTS.map((name) => [`/${name}.js`, new URL(`${name}.js`, ROOT)])),
   ...Object.fromEntries(FONTS.map((name) => [`/fonts/${name}.woff2`, new URL(`fonts/${name}.woff2`, ROOT)])),
+  // Genie's checks read messages with this file, and the page shows the user the same reading.
+  "/roman.js": new URL("../../../packages/genie/src/roman.js", import.meta.url),
   // Motion's 5 kB build for browsers. It belongs to a package that Motion depends on, so it is found from there.
   "/motion.js": pathToFileURL(
     path.join(

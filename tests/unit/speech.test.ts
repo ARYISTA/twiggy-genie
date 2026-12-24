@@ -89,7 +89,7 @@ describe("listening", () => {
   });
   it("shows words while they come, and gives the final text once", () => {
     const { listener, mic, texts, phases } = open();
-    expect(mic).toMatchObject({ lang: "en-IN", continuous: false, interimResults: true });
+    expect(mic).toMatchObject({ lang: "en-IN", continuous: true, interimResults: true });
     mic.fire("speechstart");
     expect(listener.state.hearing).toBe(true);
     // As Chrome sends them: a sure part and an unsure part.
@@ -99,20 +99,23 @@ describe("listening", () => {
     mic.fire("speechend");
     mic.hears(["add two masala dosa to my cart", true]);
     expect(texts).toEqual([]);
+    listener.stop();
     mic.fire("end");
     expect(texts).toEqual([["add two masala dosa to my cart", false]]);
     expect(phases).toEqual(["asking", "listening", "transcribing", "idle"]);
     expect(listener.state).toEqual({ phase: "idle", interim: "", hearing: false, problem: null });
   });
   it("keeps Hinglish as the browser wrote it", () => {
-    const { mic, texts } = open(LISTEN_LANGUAGES.hinglish);
+    const { listener, mic, texts } = open(LISTEN_LANGUAGES.hinglish);
     mic.hears(["Mujhe Do masala dosa cart mein add kar do", true]);
+    listener.stop();
     mic.fire("end");
     expect(texts).toEqual([["Mujhe Do masala dosa cart mein add kar do", false]]);
   });
   it("ignores repeated and late events", () => {
-    const { mic, texts } = open();
+    const { listener, mic, texts } = open();
     for (let i = 0; i < 3; i++) mic.hears(["add a lassi", true]);
+    listener.stop();
     mic.fire("end");
     mic.fire("end");
     mic.hears(["add a lassi", true]);
@@ -193,13 +196,39 @@ describe("listening", () => {
   it("ends by itself when the browser never says that it has ended", () => {
     const { listener, mic } = open();
     mic.fire("speechend");
-    vi.advanceTimersByTime(8000);
+    vi.advanceTimersByTime(10_000);
     expect([listener.state.phase, mic.calls.at(-1)]).toEqual(["idle", "abort"]);
   });
-  it("never listens longer than 45 seconds", () => {
+  it("never listens longer than 90 seconds", () => {
     const { mic } = open();
-    vi.advanceTimersByTime(45_000);
+    vi.advanceTimersByTime(90_000);
     expect(mic.calls).toEqual(["start", "stop"]);
+  });
+  it("goes on after a pause and keeps what was said before it", () => {
+    const { listener, made, texts, mic } = open();
+    mic.hears(["mujhe do dosa chahiye", true]);
+    // Safari and Android end after each pause.
+    mic.fire("end");
+    expect([made.length, listener.state.phase]).toEqual([2, "listening"]);
+    made[1]!.fire("start");
+    made[1]!.hears(["and one lassi", true]);
+    expect(listener.state.interim).toBe("mujhe do dosa chahiye and one lassi");
+    // Late events of the first one count no more.
+    mic.hears(["something else", true]);
+    listener.stop();
+    made[1]!.fire("end");
+    expect(texts).toEqual([["mujhe do dosa chahiye and one lassi", false]]);
+    expect(made).toHaveLength(2);
+  });
+  it("stops by itself after a long pause, but not after a short one", () => {
+    const { listener, mic } = open();
+    mic.hears(["one dosa", true]);
+    vi.advanceTimersByTime(5000);
+    mic.hears(["one dosa", true], [" and one idli", true]);
+    vi.advanceTimersByTime(5000);
+    expect(listener.state.phase).toBe("listening");
+    vi.advanceTimersByTime(1000);
+    expect(listener.state.phase).toBe("transcribing");
   });
   it("throws everything away on cancel, also when the user leaves the page", () => {
     const { listener, mic, texts } = open();
@@ -221,6 +250,7 @@ describe("listening", () => {
     expect(listener.state.phase).toBe("asking");
     made[1]!.fire("start");
     made[1]!.hears(["new", true]);
+    listener.stop();
     made[1]!.fire("end");
     expect(texts).toEqual([["new", false]]);
   });
@@ -291,6 +321,7 @@ describe("voice settings", () => {
       voice: "",
       tongue: "english",
       explained: false,
+      explainedService: false,
     });
   });
   it("are kept, and change only when the user changes them", () => {
