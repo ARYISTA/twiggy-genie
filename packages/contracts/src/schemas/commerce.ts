@@ -340,6 +340,28 @@ export const orderSchema = z.object({
 });
 export type Order = z.infer<typeof orderSchema>;
 
+/** How much faster than normal a user may run the simulator for one order. */
+export const DEMO_SPEEDS = [1, 2, 5] as const;
+export const demoSpeedSchema = z.literal(DEMO_SPEEDS);
+export type DemoSpeed = z.infer<typeof demoSpeedSchema>;
+export const orderSpeedInputSchema = z.strictObject({ speed: demoSpeedSchema });
+/** An order for the tracking page. Only the web app's REST routes give it; the MCP tools keep `orderSchema`. */
+export const trackedOrderSchema = orderSchema.extend({
+  demo: z.object({
+    speed: demoSpeedSchema,
+    /** `SIMULATOR_SPEED` when the order was placed. Both speeds apply together. */
+    server_speed: z.number(),
+    /** True from the first time the simulation ran faster than normal, also after a return to normal speed. */
+    accelerated: z.boolean(),
+    /**
+     * The current status at the current speed: when it ends, and the start that makes progress a straight line between
+     * the two. After a change of speed that start is not when the status began; `history` has that time.
+     */
+    stage: z.object({ from: timestamp, to: timestamp }).nullable(),
+  }),
+});
+export type TrackedOrder = z.infer<typeof trackedOrderSchema>;
+
 export const placeOrderInputSchema = z.strictObject({
   confirmation_id: z
     .uuid()

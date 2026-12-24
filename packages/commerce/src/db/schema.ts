@@ -256,6 +256,11 @@ export const orders = pgTable(
     prepMinutes: integer("prep_minutes").notNull(),
     travelMinutes: integer("travel_minutes").notNull(),
     simulatorSpeed: doublePrecision("simulator_speed").notNull(),
+    /** Chosen by the user for a demo. It speeds up the simulator from `demoSince` on, never the ETA. */
+    demoSpeed: integer("demo_speed").notNull().default(1),
+    demoSince: at("demo_since"),
+    /** Simulated minutes that had passed at `demoSince`. */
+    demoMinutes: doublePrecision("demo_minutes").notNull().default(0),
     placedAt: at("placed_at").notNull(),
   },
   (t) => [
@@ -270,6 +275,7 @@ export const orders = pgTable(
       "orders_simulation_valid",
       sql`${t.prepMinutes} > 0 and ${t.travelMinutes} >= 0 and ${t.simulatorSpeed} > 0`,
     ),
+    check("orders_demo_valid", sql`${t.demoSpeed} in (1, 2, 5) and ${t.demoMinutes} >= 0`),
   ],
 );
 

@@ -4,12 +4,13 @@ import {
   cancelOrder,
   type Commerce,
   CommerceError,
-  listOrders,
+  listTrackedOrders,
   placeOrder,
   previewOrder,
+  setOrderSpeed,
   trackOrder,
 } from "@twiggy/commerce";
-import { placeOrderInputSchema, previewInputSchema } from "@twiggy/contracts";
+import { orderSpeedInputSchema, placeOrderInputSchema, previewInputSchema } from "@twiggy/contracts";
 import { readBody } from "../body.ts";
 import type { ApiEnv } from "../middleware/auth.ts";
 
@@ -21,7 +22,7 @@ function orderId(value: string): string {
 
 export const orderRoutes = (ctx: Commerce) =>
   new Hono<ApiEnv>()
-    .get("/", async (c) => c.json({ orders: await listOrders(ctx, c.get("userId")) }))
+    .get("/", async (c) => c.json({ orders: await listTrackedOrders(ctx, c.get("userId")) }))
     .post("/preview", async (c) =>
       c.json(await previewOrder(ctx, c.get("userId"), await readBody(c, previewInputSchema))),
     )
@@ -31,6 +32,11 @@ export const orderRoutes = (ctx: Commerce) =>
       return c.json(result, result.result === "ORDER_PLACED" ? 201 : 200);
     })
     .get("/:id", async (c) => c.json(await trackOrder(ctx, c.get("userId"), orderId(c.req.param("id")))))
+    .post("/:id/speed", async (c) => {
+      const id = orderId(c.req.param("id"));
+      const { speed } = await readBody(c, orderSpeedInputSchema);
+      return c.json(await setOrderSpeed(ctx, c.get("userId"), id, speed));
+    })
     .post("/:id/cancel", async (c) =>
       c.json(await cancelOrder(ctx, c.get("userId"), orderId(c.req.param("id")))),
     );

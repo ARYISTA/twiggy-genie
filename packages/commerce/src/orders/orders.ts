@@ -1,11 +1,17 @@
 import { and, asc, desc, eq } from "drizzle-orm";
-import { type Order, type PlaceOrderResult } from "@twiggy/contracts";
+import {
+  type DemoSpeed,
+  type Order,
+  ORDER_STATUSES,
+  type PlaceOrderResult,
+  type TrackedOrder,
+} from "@twiggy/contracts";
 import { toCartItems } from "../cart/evaluate.ts";
 import { type Commerce, type Transaction, withUserLock } from "../context.ts";
 import { carts, orderEvents, orderItems, orders, quotes, restaurants } from "../db/schema.ts";
 import { CommerceError } from "../errors.ts";
 import { addressSnapshot, issueFinalQuote, revalidateQuote, toAddressInput } from "./quotes.ts";
-import { estimatedDeliveryAt, isCancellable, isFinal, reachedBy } from "./timeline.ts";
+import { estimatedDeliveryAt, isCancellable, isFinal, minutesBy, reachedBy, stageOf } from "./timeline.ts";
 
 type OrderRow = typeof orders.$inferSelect;
 const RECENT_ORDERS = 20;
@@ -68,7 +74,8 @@ async function advance(ctx: Commerce, tx: Transaction, order: OrderRow): Promise
   if (isFinal(order.status)) return order;
   const reached = reachedBy(order, ctx.now());
   const latest = reached.at(-1);
-  if (!latest || latest.status === order.status) return order;
+  // Only forwards. After a change of speed, rounding can put the current status a millisecond into the future.
+  if (!latest || ORDER_STATUSES.indexOf(latest.status) <= ORDER_STATUSES.indexOf(order.status)) return order;
   await tx
     .insert(orderEvents)
     .values(reached.map((s) => ({ orderId: order.id, status: s.status, occurredAt: s.at })))
@@ -110,6 +117,19 @@ async function toOrder(tx: Transaction, order: OrderRow): Promise<Order> {
   };
 }
 
+async function toTracked(tx: Transaction, order: OrderRow): Promise<TrackedOrder> {
+  const stage = isFinal(order.status) ? null : stageOf(order, order.status);
+  return {
+    ...(await toOrder(tx, order)),
+    demo: {
+      speed: order.demoSpeed as DemoSpeed,
+      server_speed: order.simulatorSpeed,
+      accelerated: order.demoSince !== null || order.simulatorSpeed > 1,
+      stage: stage && { from: stage.from.toISOString(), to: stage.to.toISOString() },
+    },
+  };
+}
+
 async function ownOrder(ctx: Commerce, tx: Transaction, userId: string, orderId: string): Promise<OrderRow> {
   const [order] = await tx
     .select()
@@ -133,8 +153,11 @@ export const trackOrder = (ctx: Commerce, userId: string, orderId?: string): Pro
     return toOrder(tx, await advance(ctx, tx, latest));
   });
 
-/** The user's most recent orders, newest first. */
-export const listOrders = (ctx: Commerce, userId: string): Promise<Order[]> =>
+const recentOrders = <T>(
+  ctx: Commerce,
+  userId: string,
+  show: (tx: Transaction, order: OrderRow) => Promise<T>,
+): Promise<T[]> =>
   withUserLock(ctx, userId, async (tx) => {
     const rows = await tx
       .select()
@@ -142,9 +165,43 @@ export const listOrders = (ctx: Commerce, userId: string): Promise<Order[]> =>
       .where(eq(orders.userId, userId))
       .orderBy(desc(orders.placedAt), asc(orders.id))
       .limit(RECENT_ORDERS);
-    const result: Order[] = [];
-    for (const row of rows) result.push(await toOrder(tx, await advance(ctx, tx, row)));
+    const result: T[] = [];
+    for (const row of rows) result.push(await show(tx, await advance(ctx, tx, row)));
     return result;
+  });
+
+/** The user's most recent orders, newest first. */
+export const listOrders = (ctx: Commerce, userId: string) => recentOrders(ctx, userId, toOrder);
+/** The same orders for the tracking page, with the state of the simulation. */
+export const listTrackedOrders = (ctx: Commerce, userId: string) => recentOrders(ctx, userId, toTracked);
+
+/**
+ * Runs the simulator faster or slower for one order, from now on. It sets no status: the order still passes through
+ * every one of them in `advance`, only sooner. The same speed again changes nothing, so a repeated request is harmless.
+ */
+export const setOrderSpeed = (
+  ctx: Commerce,
+  userId: string,
+  orderId: string,
+  speed: DemoSpeed,
+): Promise<TrackedOrder> =>
+  withUserLock(ctx, userId, async (tx) => {
+    const order = await ownOrder(ctx, tx, userId, orderId);
+    if (isFinal(order.status)) {
+      throw new CommerceError(
+        "ORDER_FINISHED",
+        `This order is ${order.status}, so its speed cannot change.`,
+        { status: order.status },
+      );
+    }
+    if (order.demoSpeed === speed) return toTracked(tx, order);
+    const now = ctx.now();
+    const [updated] = await tx
+      .update(orders)
+      .set({ demoSpeed: speed, demoSince: now, demoMinutes: minutesBy(order, now) })
+      .where(eq(orders.id, orderId))
+      .returning();
+    return toTracked(tx, updated!);
   });
 
 /** Allowed only until the restaurant starts cooking. */
