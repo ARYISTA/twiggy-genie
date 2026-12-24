@@ -2,6 +2,9 @@
 
 Order food from any AI assistant over MCP. Built for India AI Open, Round 2 (AI Engineer, Build).
 
+**Live:** <https://twiggy-genie-app.onrender.com> (MCP endpoint: `https://twiggy-genie-app.onrender.com/mcp`). The free server sleeps after 15 minutes without
+visitors, so the first page can take about a minute.
+
 ![The landing page: a pixel-art food street with Genie on a cloud](docs/screenshots/landing.png)
 
 Three pieces share one set of server-side safety rules:
@@ -21,7 +24,7 @@ Three pieces share one set of server-side safety rules:
 | 4. Genie agent                                | Done and frozen; known limits are in [the evaluation](docs/EVALUATION.md#fourth-run) |
 | 5. Web app                                    | Done, with optional voice                                                            |
 | 6. Evaluations                                | NVIDIA passed 53 of 55 cases, with no safety violations                              |
-| 7. Release                                    | Docker image and [deployment guide](docs/DEPLOYMENT.md) ready; not deployed yet      |
+| 7. Release                                    | [Deployed](docs/DEPLOYMENT.md#checked-on-2026-12-24) on Render and Neon              |
 
 The web app, REST API and MCP server work without a model key. Genie's chat needs one.
 
@@ -58,7 +61,8 @@ language you use.
 
 Without any setup, voice uses the browser's own speech: use Google Chrome, because Brave's does not answer and Firefox's is
 untested. An ElevenLabs key adds speech for Chrome, Brave, Edge and Firefox, and a voice for Twiggy. The voice was tested with
-the real service. Speech recognition was tested only against a stand-in for it:
+the real service. Speech recognition was tested with recordings of
+English and Hinglish, where it got some Hindi words wrong:
 
 1. Create a key at [elevenlabs.io](https://elevenlabs.io/app/settings/api-keys) and put it in `.env` as `ELEVENLABS_API_KEY`.
 2. Run `npm run voice:check`, and copy the id of a voice to `ELEVENLABS_VOICE_ID`.
@@ -95,7 +99,7 @@ curl -s http://127.0.0.1:3000/api/eval/token \
 
 ## Connect an AI assistant
 
-The endpoint is `http://127.0.0.1:3000/mcp` (Streamable HTTP). Send the token as `Authorization: Bearer <token>`.
+The endpoint is `http://127.0.0.1:3000/mcp`, or `https://twiggy-genie-app.onrender.com/mcp` for the live server (Streamable HTTP). Send the token as `Authorization: Bearer <token>`.
 
 **Claude Code**
 

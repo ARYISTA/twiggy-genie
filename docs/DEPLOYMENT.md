@@ -3,6 +3,8 @@
 One Docker web service on [Render](https://render.com) and one PostgreSQL database on [Neon](https://neon.com). Both have
 free plans. Nothing else is needed: the API, the MCP server, Genie and the web page run in the same process.
 
+Live at <https://twiggy-genie-app.onrender.com>.
+
 ## Settings
 
 | Variable              | Value                                                                            | Secret |
@@ -44,8 +46,26 @@ npx @modelcontextprotocol/inspector --cli $URL/mcp --transport http \
 
 Then open the page, choose **Try it**, and place one order.
 
-Also check the client address: send 125 token requests with a different made-up `cf-connecting-ip` header each. The last
-ones must answer 429. If they do not, visitors can choose their own address, and `CLIENT_IP_HEADER` must be cleared.
+Also check the request limit: send 125 token requests with the body `{}` within a minute. The last ones must answer 429.
+Then send one with a made-up `cf-connecting-ip` header. Cloudflare must refuse it with 403 (error 1000). If it does not,
+visitors can choose their own address, and `CLIENT_IP_HEADER` must be cleared.
+
+## Checked on 2026-12-24
+
+Against the live server, commit `4e9b782`:
+
+| Area                                              | Result                                                                                                                                                     |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Health, web page, security headers                | Passed                                                                                                                                                     |
+| Sign-up, login, logout, profile                   | Passed; a wrong password and a missing token were refused                                                                                                  |
+| Search, menu, cart, order, tracking, cancellation | Passed; a repeated confirmation made no second order                                                                                                       |
+| MCP with a token from `/api/eval/token`           | All eight tools passed; no token gives 401, a made-up confirmation is refused                                                                              |
+| Genie with NVIDIA Nemotron                        | Searched, stopped at the preview, ordered after "yes", tracked and cancelled                                                                               |
+| ElevenLabs                                        | Reading aloud worked. A 40-second mix of recorded English and Hinglish was written down in Brave, with some wrong words ("add kar do" became "air kar do") |
+| Request limit                                     | 120 of 125 requests passed, 5 got 429. A made-up `cf-connecting-ip` was refused by Cloudflare                                                              |
+
+Seen, not fixed: Genie answered one Hinglish request in English, and mentioned a refund, which the app does not have. The
+order itself was cancelled correctly.
 
 ## Run the image yourself
 

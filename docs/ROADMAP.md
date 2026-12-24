@@ -13,8 +13,8 @@ A phase starts only when the one before it meets its criteria.
 | 6     | 40 intents and adversarial cases                             | All run end to end; no safety violations; every failure is reported                                                                                                 |
 | 7     | Deployment, security review, final documents                 | Public URL passes smoke tests; setup works from the README                                                                                                          |
 
-Phases 0 to 3 and 5 are complete, including optional voice. Phase 4 is frozen. Phase 7 needs
-the deployment.
+Phases 0 to 3 and 5 are complete, including optional voice. Phase 4 is frozen. The deployment of phase 7
+is [done and checked](DEPLOYMENT.md#checked-on-2026-12-24).
 
 ## Phase 4 status
 

@@ -63,7 +63,9 @@ For a public address, add its host name to `ALLOWED_HOSTS`. Otherwise `/mcp` ans
 | Manual, tool         | MCP Inspector 2.20.0, CLI mode                                   | All eight tools, two refusals and a bad token: [log](evidence/mcp-inspector.txt)                                |
 | Manual, AI assistant | Claude Code 2.1.348                                              | Ordered, tracked and cancelled with consent; stopped at the preview without it: [log](evidence/claude-code.txt) |
 
-Not checked: Cursor, Claude Desktop, the Inspector's web page, and any client over the public internet.
+The MCP SDK v2 client also passed all eight tools [on the live server](DEPLOYMENT.md#checked-on-2026-12-24).
+
+Not checked: Cursor, Claude Desktop, and the Inspector's web page.
 
 ## Limits
 
