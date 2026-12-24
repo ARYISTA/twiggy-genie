@@ -57,6 +57,11 @@ whatever the budget is. Intent 5 (budget ₹400, ten biryanis) is therefore refu
 An order is ACCEPTED at 10% of its prep time, PREPARING at 20%, OUT_FOR_DELIVERY when prep ends and DELIVERED after
 travel. The two percentages are our own.
 
+On the tracking page a user can run the simulator for one of their own orders at 2× or 5×, on top of `SIMULATOR_SPEED`.
+This is a demo aid, not a delivery option, and the page labels it "Demo simulation". It applies from the moment of the
+change. The order still passes through every status, and the ETA stays the same. An order can still be cancelled until
+PREPARING, which comes sooner. MCP tools and Genie cannot change the speed.
+
 ## Choices made while building phases 2 and 3
 
 The sources do not cover these. Each can be changed in one place.

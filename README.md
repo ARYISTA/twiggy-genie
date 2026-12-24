@@ -42,7 +42,9 @@ npm start             # http://127.0.0.1:3000
 
 Open <http://127.0.0.1:3000> for the web app. **Try it** starts with a new test user and needs no email. The app has the
 chat with every tool step, restaurants and menus filtered by your diet and allergies, a live cart, an order review, and
-order tracking and cancellation.
+order tracking and cancellation. For a demo, "Speed up delivery" on the tracking page runs the simulated steps at 2× or 5×.
+
+After an update, run `npm run db:migrate` before `npm start`.
 
 | Chat with a live cart                                                            | Restaurants                                                                         |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |

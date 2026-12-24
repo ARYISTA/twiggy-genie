@@ -92,6 +92,9 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - Every picture is drawn in code by `art.js`: food, shops, Genie and the courier. There are no image files to license.
 - The order picture follows the status from the server. The courier moves only when the status changes, and its place on
   the street stands for that status. It is not a map position.
+- "Speed up delivery" stores a speed, the time of the change and the simulated minutes until then with the order. The one
+  timeline in `timeline.ts` continues from there, so nothing is skipped and a restart changes nothing. The page asks for
+  the orders every 5 seconds and when a stage ends. Its bar and countdown move in between; the status never does.
 - `#/` is the home page, also for signed-in users. It has its own container beside the app, which stays in place behind
   it, so a running answer or an order is not disturbed. `header.js` holds the logo link and the sound control.
 - `mascot.js` shows Twiggy in one of ten poses, which `art.js` draws once and keeps. The pose follows real events, such as
