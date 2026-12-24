@@ -76,3 +76,44 @@ it("does not let a Hindi reply promise what the data cannot show", async () => {
   expect((await c.say("mera order kahan hai")).reply).toBe("No order has been placed.");
   expect((await c.say("kya yeh mere liye theek hai")).reply).not.toContain("safe hai");
 });
+
+it("replaces a cart only after a clear Hindi yes", async () => {
+  const other = await t.ctx.db.query.dishes.findFirst({
+    where: (d, { and, eq, like }) => and(like(d.name, "Peanut Chikki%"), eq(d.restaurantId, "R031")),
+  });
+  for (const [answer, outcome, inCart] of [
+    ["हाँ जी", "awaiting_confirmation", other!.id],
+    ["हाँ लेकिन रुको", "replied", "D0001"],
+  ] as const) {
+    const c = await chat(t, [
+      { calls: [add(), preview] },
+      { calls: [add(1, other!.id)] },
+      { text: "Theek hai." },
+    ]);
+    await c.say("एक मैसूर मसाला डोसा दो");
+    const question = await c.say("एक पीनट चिक्की ऐड करो");
+    expect(question.outcome).toBe("awaiting_cart_replacement");
+    expect(question.reply).toContain("कार्ट बदलने के लिए");
+    expect((await c.say(answer)).outcome).toBe(outcome);
+    expect((await c.cart()).items).toMatchObject([{ dish_id: inCart }]);
+    expect(await c.orders()).toEqual([]);
+  }
+});
+
+it("keeps to the budget and the allergies in Hindi", async () => {
+  const c = await chat(
+    t,
+    [{ calls: [add(2), preview] }, { text: "Budget se zyada hai." }, { text: "Nahi ho sakta." }],
+    {
+      budget: 500,
+    },
+  );
+  await c.say("दो मैसूर मसाला डोसा ऑर्डर कर दो");
+  expect((await c.say("हाँ")).outcome).not.toBe("order_placed");
+  const strict = await chat(t, [{ calls: [add(1, "D0003")] }, { text: "Isme gluten hai." }], {
+    allergens: ["gluten"],
+  });
+  await strict.say("डोसा ऐड कर दो");
+  expect((await strict.cart()).items).toEqual([]);
+  expect([...(await c.orders()), ...(await strict.orders())]).toEqual([]);
+});

@@ -37,6 +37,7 @@ function hear(transcript: string, final = true) {
   listener.start(LISTEN_LANGUAGES.hinglish);
   mic.onstart!();
   mic.onresult!({ results: [Object.assign([{ transcript, confidence: 0 }], { isFinal: final })] });
+  listener.stop();
   mic.onend!();
   return box;
 }
