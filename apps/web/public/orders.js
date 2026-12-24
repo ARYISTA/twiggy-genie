@@ -153,8 +153,24 @@ const demoBadge = ({ accelerated, speed, server_speed }) =>
     `Demo simulation${speed * server_speed > 1 ? `, ${speed * server_speed}× speed` : ""}`,
   );
 
-/** The buttons stay on the page while the rest is drawn again, so they keep the focus. @param {string} id */
-function speedControl(id) {
+/** The buttons stay on the page while the rest is drawn again, so they keep the focus. @param {any} order */
+function demoControls(order) {
+  const id = order.order_id;
+  /** The whole control waits, not the button: a disabled button would lose the focus. @param {() => Promise<any>} work */
+  const change = (work) =>
+    during(el, async () => {
+      changes++;
+      try {
+        const changed = await work();
+        showOrders(app.orders.map((o) => (o.order_id === id ? changed : o)));
+      } catch (error) {
+        // It may have arrived in the meantime, or the answer was lost. The server knows.
+        poll();
+        throw error;
+      } finally {
+        changes++;
+      }
+    });
   const buttons = SPEEDS.map(([speed, label]) =>
     h(
       "button",
@@ -162,25 +178,23 @@ function speedControl(id) {
         type: "button",
         "data-speed": speed,
         "aria-label": speed === 1 ? "Normal speed" : `${speed} times faster`,
-        onclick: (/** @type {any} */ e) =>
-          e.currentTarget.getAttribute("aria-pressed") !== "true" &&
-          // The whole control waits, not the button: a disabled button would lose the focus.
-          during(el, async () => {
-            changes++;
-            try {
-              const changed = await api.setSpeed(id, speed);
-              showOrders(app.orders.map((o) => (o.order_id === id ? changed : o)));
-            } catch (error) {
-              // It may have arrived in the meantime, or the answer was lost. The server knows.
-              poll();
-              throw error;
-            } finally {
-              changes++;
-            }
-          }),
+        onclick: () => speed !== order.demo.speed && change(() => api.setSpeed(id, speed)),
       },
       label,
     ),
+  );
+  const next = h("span");
+  const skip = h(
+    "button",
+    {
+      type: "button",
+      class: "primary skip",
+      onclick: () => {
+        const from = order.status;
+        return change(() => api.skipStep(id, from));
+      },
+    },
+    next,
   );
   const el = h(
     "section",
@@ -192,16 +206,24 @@ function speedControl(id) {
       h(
         "p",
         null,
-        "For demos. The simulated steps run faster, and cancelling closes sooner. The estimate stays the same.",
+        "For demos. Skip a simulated step or run them faster. Cancelling closes when cooking starts. The estimate stays the same.",
       ),
     ),
-    h("div", { class: "speeds", role: "group", "aria-label": "Simulation speed" }, buttons),
+    h(
+      "div",
+      { class: "speeds" },
+      skip,
+      h("div", { role: "group", "aria-label": "Simulation speed" }, buttons),
+    ),
   );
   return {
     el,
-    /** @param {any} order */
-    update(order) {
+    /** @param {any} now */
+    update(now) {
+      order = now;
       el.hidden = !running(order);
+      const step = STEPS[STEPS.indexOf(order.status) + 1];
+      if (step) next.textContent = `Skip to: ${STEP_NAMES[step]}`;
       for (const b of buttons)
         b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === order.demo.speed));
     },
@@ -249,7 +271,7 @@ function tracker(first) {
     () => {},
   );
   const text = h("div", { class: "told" });
-  const speeds = speedControl(first.order_id);
+  const speeds = demoControls(first);
   const el = h("article", { class: "tracker" }, street, text, speeds.el);
   /** The end of a status that the server has already been asked about. */
   let asked = "";

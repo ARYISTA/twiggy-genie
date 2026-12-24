@@ -174,6 +174,8 @@ export function createClient({
     orders: async () => (await call("GET", "/api/orders")).orders,
     /** Runs the simulator for one order at another speed. @param {string} id @param {Contracts.DemoSpeed} speed @returns {Promise<Contracts.TrackedOrder>} */
     setSpeed: (id, speed) => call("POST", `/api/orders/${encodeURIComponent(id)}/speed`, { speed }),
+    /** Moves the simulation to the next step, if the order is still in the one the user sees. @param {string} id @param {string} from @returns {Promise<Contracts.TrackedOrder>} */
+    skipStep: (id, from) => call("POST", `/api/orders/${encodeURIComponent(id)}/skip`, { from }),
     /** @param {string} id @returns {Promise<Contracts.Order>} */
     cancelOrder: (id) => call("POST", `/api/orders/${encodeURIComponent(id)}/cancel`),
     /** @returns {Promise<string>} */

@@ -29,6 +29,7 @@ Every route except `/health` and those below it, `/api/options`, sign-up, login 
 | `GET /api/orders`               |                                                                                                                                                                             | 200, the 20 latest orders, each with `demo`: speed and current stage         |
 | `GET /api/orders/:id`           |                                                                                                                                                                             | 200, order with status history                                               |
 | `POST /api/orders/:id/speed`    | `speed`: 1, 2 or 5                                                                                                                                                          | 200, order with `demo`. Speeds up the simulator only, never the ETA          |
+| `POST /api/orders/:id/skip`     | `from`: the status the user sees                                                                                                                                            | 200, order in its next status; unchanged if it has already left `from`       |
 | `POST /api/orders/:id/cancel`   |                                                                                                                                                                             | 200, cancelled order                                                         |
 
 The same server sends the web app at `/`.

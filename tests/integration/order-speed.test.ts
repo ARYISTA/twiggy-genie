@@ -14,6 +14,7 @@ import {
   previewOrder,
   schema,
   setOrderSpeed,
+  skipOrderStep,
   trackOrder,
 } from "../../packages/commerce/src/index.ts";
 import { createTestCommerce, expectError, type TestCommerce } from "./commerce.ts";
@@ -138,6 +139,58 @@ describe("progress", () => {
   });
 });
 
+describe("skipping a step", () => {
+  const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY"] as const;
+  it("moves one step at a time, records each with its real time, and keeps the estimate", async () => {
+    const { userId, id, order: placed } = await order();
+    for (const [i, from] of STEPS.entries()) {
+      t.advance(0.1);
+      const next = await skipOrderStep(t.ctx, userId, id, from);
+      expect(next.status).toBe(ALL[i + 1]);
+      expect(next.history.map((h) => h.status)).toEqual(ALL.slice(0, i + 2));
+      expect(next.history.at(-1)!.at).toBe(t.ctx.now().toISOString());
+      expect(next).toMatchObject({
+        estimated_delivery_at: placed.estimated_delivery_at,
+        demo: { speed: 1, accelerated: true },
+      });
+    }
+    await expectError(skipOrderStep(t.ctx, userId, id, "OUT_FOR_DELIVERY"), "ORDER_FINISHED");
+    expect((await tracked(userId, id)).history).toHaveLength(5);
+  });
+  it("goes on normally from the new step, at the chosen speed", async () => {
+    const { userId, id, minutes } = await order();
+    await setOrderSpeed(t.ctx, userId, id, 5);
+    for (const from of STEPS.slice(0, 3)) await skipOrderStep(t.ctx, userId, id, from);
+    t.advance((minutes - PREP) / 5 - 0.01);
+    expect(await tracked(userId, id)).toMatchObject({ status: "OUT_FOR_DELIVERY", demo: { speed: 5 } });
+    t.advance(0.02);
+    expect((await tracked(userId, id)).status).toBe("DELIVERED");
+  });
+  it("skips once for ten clicks at the same time", async () => {
+    await t.warmUp();
+    const { userId, id } = await order();
+    t.advance(2);
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => skipOrderStep(t.ctx, userId, id, "PREPARING")),
+    );
+    for (const r of results) expect(r).toEqual(results[0]);
+    expect(results[0]!.status).toBe("OUT_FOR_DELIVERY");
+  });
+  it("ends cancelling when it reaches cooking, not before", async () => {
+    const { userId, id } = await order();
+    expect((await skipOrderStep(t.ctx, userId, id, "PLACED")).can_cancel).toBe(true);
+    expect((await skipOrderStep(t.ctx, userId, id, "ACCEPTED")).can_cancel).toBe(false);
+    await expectError(cancelOrder(t.ctx, userId, id), "ORDER_NOT_CANCELLABLE");
+  });
+  it("is refused for cancelled orders and for other users", async () => {
+    const { userId, id } = await order();
+    await expectError(skipOrderStep(t.ctx, await t.newUser(), id, "PLACED"), "NOT_FOUND");
+    expect((await tracked(userId, id)).status).toBe("PLACED");
+    await cancelOrder(t.ctx, userId, id);
+    await expectError(skipOrderStep(t.ctx, userId, id, "PLACED"), "ORDER_FINISHED");
+  });
+});
+
 it("keeps the speed after a restart of the server", async () => {
   const { userId, id } = await order();
   t.advance(1.5);
@@ -255,8 +308,8 @@ describe("limits", () => {
 
 describe("over HTTP", () => {
   const open = () => createApp(t.ctx, { clientKey: () => Math.random().toString(), allowedHosts: [] });
-  const post = (id: string, body: unknown, token?: string) =>
-    open().request(`/api/orders/${id}/speed`, {
+  const post = (id: string, body: unknown, token?: string, action = "speed") =>
+    open().request(`/api/orders/${id}/${action}`, {
       method: "POST",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: JSON.stringify(body),
@@ -300,6 +353,16 @@ describe("over HTTP", () => {
     expect([real.status, await real.text()]).toEqual([404, await fake.text()]);
     const list = await open().request("/api/orders", { headers: { Authorization: `Bearer ${token}` } });
     expect(await list.json()).toMatchObject({ orders: [{ demo: { speed: 1, accelerated: false } }] });
+  });
+  it("skips a step for the owner only, and only from a step that has a next one", async () => {
+    const { token, id } = await placed();
+    const from = { from: "PLACED" };
+    expect((await post(id, from, undefined, "skip")).status).toBe(401);
+    expect((await post(id, from, await visitor(), "skip")).status).toBe(404);
+    for (const body of [{}, { from: "DELIVERED" }, { from: "PLACED", to: "DELIVERED" }])
+      expect((await post(id, body, token, "skip")).status).toBe(400);
+    const response = await post(id, from, token, "skip");
+    expect(trackedOrderSchema.parse(await response.json()).status).toBe("ACCEPTED");
   });
   it.each([{ speed: 3 }, { speed: 0 }, { speed: -5 }, { speed: "5" }, {}, { speed: 5, status: "DELIVERED" }])(
     "refuses %j",

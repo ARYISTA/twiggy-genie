@@ -30,21 +30,29 @@ export function minutesBy(order: SimulatedOrder, now: Date): number {
   return minutes + (Math.max(0, now.getTime() - since) * speed) / 60_000;
 }
 
+/** Each status with the simulated minute at which it starts. */
+const stepsOf = ({ prepMinutes: prep, travelMinutes: travel }: SimulatedOrder): [OrderStatus, number][] => [
+  ["PLACED", 0],
+  ["ACCEPTED", prep * 0.1],
+  ["PREPARING", prep * 0.2],
+  ["OUT_FOR_DELIVERY", prep],
+  ["DELIVERED", prep + travel],
+];
+
+/** The simulated minute at which the status after this one starts, or null when nothing follows it. */
+export function nextStepMinutes(order: SimulatedOrder, status: OrderStatus): number | null {
+  const steps = stepsOf(order);
+  const i = steps.findIndex(([s]) => s === status);
+  return (i >= 0 && steps[i + 1]?.[1]) || null;
+}
+
 /**
  * When the simulator reaches each status. Acceptance and cooking start are fixed shares of the prep time. After a change
  * of speed this holds for statuses still to come; those reached before it keep the time in the order's history.
  */
 export function timelineOf(order: SimulatedOrder): { status: OrderStatus; at: Date }[] {
-  const { prepMinutes: prep, travelMinutes: travel } = order;
   const { since, minutes: passed, speed } = clockOf(order);
-  const steps: [OrderStatus, number][] = [
-    ["PLACED", 0],
-    ["ACCEPTED", prep * 0.1],
-    ["PREPARING", prep * 0.2],
-    ["OUT_FOR_DELIVERY", prep],
-    ["DELIVERED", prep + travel],
-  ];
-  return steps.map(([status, minutes]) => ({
+  return stepsOf(order).map(([status, minutes]) => ({
     status,
     at: new Date(since + Math.round(((minutes - passed) * 60_000) / speed)),
   }));

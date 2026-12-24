@@ -1914,13 +1914,18 @@ button.switch {
   font-size: 0.88rem;
   color: var(--soft);
 }
-.speeds {
+.speeds,
+.speeds > div {
   display: flex;
   flex: none;
   gap: var(--s3);
 }
-.speeds button {
-  min-width: 64px;
+.speeds > div button {
+  min-width: 56px;
+}
+/* As wide as its longest text, so it stays under the finger from one step to the next. */
+.speeds .skip {
+  min-width: 15.5rem;
 }
 .speeds [aria-pressed="true"] {
   --face: var(--mango);
@@ -2235,7 +2240,10 @@ button.switch {
     display: grid;
     padding: var(--s4);
   }
-  .speeds button {
+  .speeds {
+    flex-direction: column;
+  }
+  .speeds > div button {
     flex: 1;
   }
   .told .steps .done {

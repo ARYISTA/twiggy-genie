@@ -345,6 +345,10 @@ export const DEMO_SPEEDS = [1, 2, 5] as const;
 export const demoSpeedSchema = z.literal(DEMO_SPEEDS);
 export type DemoSpeed = z.infer<typeof demoSpeedSchema>;
 export const orderSpeedInputSchema = z.strictObject({ speed: demoSpeedSchema });
+/** `from` is the status that the user sees, so that a repeated request cannot skip two steps. */
+export const orderSkipInputSchema = z.strictObject({
+  from: orderStatusSchema.exclude(["DELIVERED", "CANCELLED"]),
+});
 /** An order for the tracking page. Only the web app's REST routes give it; the MCP tools keep `orderSchema`. */
 export const trackedOrderSchema = orderSchema.extend({
   demo: z.object({

@@ -3,6 +3,7 @@ import {
   type DemoSpeed,
   type Order,
   ORDER_STATUSES,
+  type OrderStatus,
   type PlaceOrderResult,
   type TrackedOrder,
 } from "@twiggy/contracts";
@@ -11,7 +12,15 @@ import { type Commerce, type Transaction, withUserLock } from "../context.ts";
 import { carts, orderEvents, orderItems, orders, quotes, restaurants } from "../db/schema.ts";
 import { CommerceError } from "../errors.ts";
 import { addressSnapshot, issueFinalQuote, revalidateQuote, toAddressInput } from "./quotes.ts";
-import { estimatedDeliveryAt, isCancellable, isFinal, minutesBy, reachedBy, stageOf } from "./timeline.ts";
+import {
+  estimatedDeliveryAt,
+  isCancellable,
+  isFinal,
+  minutesBy,
+  nextStepMinutes,
+  reachedBy,
+  stageOf,
+} from "./timeline.ts";
 
 type OrderRow = typeof orders.$inferSelect;
 const RECENT_ORDERS = 20;
@@ -175,6 +184,16 @@ export const listOrders = (ctx: Commerce, userId: string) => recentOrders(ctx, u
 /** The same orders for the tracking page, with the state of the simulation. */
 export const listTrackedOrders = (ctx: Commerce, userId: string) => recentOrders(ctx, userId, toTracked);
 
+async function ownRunningOrder(ctx: Commerce, tx: Transaction, userId: string, orderId: string) {
+  const order = await ownOrder(ctx, tx, userId, orderId);
+  if (isFinal(order.status)) {
+    throw new CommerceError("ORDER_FINISHED", `This order is ${order.status}, so its simulation is over.`, {
+      status: order.status,
+    });
+  }
+  return order;
+}
+
 /**
  * Runs the simulator faster or slower for one order, from now on. It sets no status: the order still passes through
  * every one of them in `advance`, only sooner. The same speed again changes nothing, so a repeated request is harmless.
@@ -186,14 +205,7 @@ export const setOrderSpeed = (
   speed: DemoSpeed,
 ): Promise<TrackedOrder> =>
   withUserLock(ctx, userId, async (tx) => {
-    const order = await ownOrder(ctx, tx, userId, orderId);
-    if (isFinal(order.status)) {
-      throw new CommerceError(
-        "ORDER_FINISHED",
-        `This order is ${order.status}, so its speed cannot change.`,
-        { status: order.status },
-      );
-    }
+    const order = await ownRunningOrder(ctx, tx, userId, orderId);
     if (order.demoSpeed === speed) return toTracked(tx, order);
     const now = ctx.now();
     const [updated] = await tx
@@ -202,6 +214,28 @@ export const setOrderSpeed = (
       .where(eq(orders.id, orderId))
       .returning();
     return toTracked(tx, updated!);
+  });
+
+/**
+ * Moves the simulated time of one order to the start of the next status, and lets `advance` record it as always. When
+ * the order is no longer in `from`, nothing changes: a second click must not skip another step.
+ */
+export const skipOrderStep = (
+  ctx: Commerce,
+  userId: string,
+  orderId: string,
+  from: OrderStatus,
+): Promise<TrackedOrder> =>
+  withUserLock(ctx, userId, async (tx) => {
+    const order = await ownRunningOrder(ctx, tx, userId, orderId);
+    const minutes = nextStepMinutes(order, order.status);
+    if (order.status !== from || minutes === null) return toTracked(tx, order);
+    const [updated] = await tx
+      .update(orders)
+      .set({ demoSince: ctx.now(), demoMinutes: minutes })
+      .where(eq(orders.id, orderId))
+      .returning();
+    return toTracked(tx, await advance(ctx, tx, updated!));
   });
 
 /** Allowed only until the restaurant starts cooking. */

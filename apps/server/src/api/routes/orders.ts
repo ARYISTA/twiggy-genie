@@ -8,9 +8,15 @@ import {
   placeOrder,
   previewOrder,
   setOrderSpeed,
+  skipOrderStep,
   trackOrder,
 } from "@twiggy/commerce";
-import { orderSpeedInputSchema, placeOrderInputSchema, previewInputSchema } from "@twiggy/contracts";
+import {
+  orderSkipInputSchema,
+  orderSpeedInputSchema,
+  placeOrderInputSchema,
+  previewInputSchema,
+} from "@twiggy/contracts";
 import { readBody } from "../body.ts";
 import type { ApiEnv } from "../middleware/auth.ts";
 
@@ -36,6 +42,11 @@ export const orderRoutes = (ctx: Commerce) =>
       const id = orderId(c.req.param("id"));
       const { speed } = await readBody(c, orderSpeedInputSchema);
       return c.json(await setOrderSpeed(ctx, c.get("userId"), id, speed));
+    })
+    .post("/:id/skip", async (c) => {
+      const id = orderId(c.req.param("id"));
+      const { from } = await readBody(c, orderSkipInputSchema);
+      return c.json(await skipOrderStep(ctx, c.get("userId"), id, from));
     })
     .post("/:id/cancel", async (c) =>
       c.json(await cancelOrder(ctx, c.get("userId"), orderId(c.req.param("id")))),
