@@ -19,6 +19,7 @@ const SCRIPTS = [
   "orders",
   "profile",
   "shops",
+  "sound",
   "stage",
   "state",
   "ui",
