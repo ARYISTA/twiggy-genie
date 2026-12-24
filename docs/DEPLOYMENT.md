@@ -10,7 +10,7 @@ free plans. Nothing else is needed: the API, the MCP server, Genie and the web p
 | `DATABASE_URL`        | Neon's **direct** connection string (the host without `-pooler`), with `sslmode` | Yes    |
 | `NVIDIA_API_KEY`      | Key from [build.nvidia.com](https://build.nvidia.com)                            | Yes    |
 | `LLM_PROVIDER`        | `nvidia`                                                                         |        |
-| `ALLOWED_HOSTS`       | The public host name only, such as `twiggy-genie.onrender.com`                   |        |
+| `ALLOWED_HOSTS`       | The public host name only, such as `twiggy-genie-app.onrender.com`               |        |
 | `CLIENT_IP_HEADER`    | `cf-connecting-ip` on Render. Leave it empty where no proxy sets the header      |        |
 | `SERVICE_TIME`        | `19:00`; see [A3](ASSUMPTIONS.md)                                                |        |
 | `ELEVENLABS_API_KEY`  | Optional, for speech in every browser                                            | Yes    |
@@ -24,7 +24,7 @@ optional settings. The server refuses to start with a setting that is wrong, and
 1. In Neon, create a project with PostgreSQL 17 in Singapore, close to the Render region, and copy the direct
    connection string.
 2. In Render, choose **New → Blueprint** and this repository. [`render.yaml`](../render.yaml) describes the service. Enter
-   `DATABASE_URL`, `NVIDIA_API_KEY` and `ALLOWED_HOSTS`.
+   `DATABASE_URL`, `NVIDIA_API_KEY` and `ALLOWED_HOSTS`, and the two ElevenLabs settings if you want them.
 3. Deploy. The build downloads the dataset and stops if a checksum differs. At every start the server checks its
    settings, applies migrations, loads the catalogue and then listens. Users, carts and orders are kept.
 4. If Render gave the service another host name, correct `ALLOWED_HOSTS`. Until then `/mcp` answers 403.
@@ -34,7 +34,7 @@ Automatic deployment is off in `render.yaml`, so a push alone changes nothing.
 ## Check a deployment
 
 ```bash
-URL=https://twiggy-genie.onrender.com
+URL=https://twiggy-genie-app.onrender.com
 curl -s $URL/health/ready     # {"status":"ready"}
 TOKEN=$(curl -s $URL/api/eval/token \
   -d '{ "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 }' | jq -r .token)

@@ -2,7 +2,8 @@
 # Values marked `sync: false` are asked for in the dashboard and never stored here.
 services:
   - type: web
-    name: twiggy-genie
+    # The host name comes from this name. twiggy-genie.onrender.com belongs to another project.
+    name: twiggy-genie-app
     runtime: docker
     region: singapore
     plan: free
@@ -14,8 +15,13 @@ services:
         sync: false
       - key: NVIDIA_API_KEY
         sync: false
-      # The public host name without https://, such as twiggy-genie.onrender.com. /mcp refuses any other.
+      # The public host name without https://, such as twiggy-genie-app.onrender.com. /mcp refuses any other.
       - key: ALLOWED_HOSTS
+        sync: false
+      # Optional, for speech. Leave both empty to use only the browser's own.
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
         sync: false
       - key: LLM_PROVIDER
         value: nvidia
