@@ -72,7 +72,10 @@ const LIMITS = [
     String.raw`\b(?:under|below|within|less than|cheaper than|max(?:imum)?(?: of)?|up ?to|not more than|no more than|at most|budget(?: is| of)?)\s*${MONEY}${NOT_MONEY}`,
     "gi",
   ),
-  new RegExp(String.raw`${MONEY}\s*(?:rupees|rupaye|rs\.?)?\s*(?:ke andar|se kam|or less|max)\b`, "gi"),
+  new RegExp(
+    String.raw`${MONEY}\s*(?:rupees|rupay[ea]|rupaiye|rs\.?)?\s*(?:ke andar|ke neeche|ke niche|se kam|tak|or less|max)\b`,
+    "gi",
+  ),
 ];
 
 /** The spending limit in the message, such as 300 for "under ₹300". Without a currency, small numbers are ignored. */
@@ -95,6 +98,37 @@ const AVOID = [
   ),
   new RegExp(String.raw`\b(${FOOD})[ -](?:free|allergy|allergic)\b`, "gi"),
 ];
+/** Hindi names of foods that people avoid. */
+const HINDI_FOODS: Record<string, string> = {
+  moongphali: "peanut",
+  mungfali: "peanut",
+  moongfali: "peanut",
+  doodh: "milk",
+  dudh: "milk",
+  anda: "egg",
+  ande: "egg",
+  andaa: "egg",
+  kaju: "cashew",
+  badam: "almond",
+  pista: "pistachio",
+  akhrot: "walnut",
+  jhinga: "prawn",
+  jheenga: "prawn",
+  gehu: "wheat",
+  gehun: "wheat",
+};
+const inEnglish = (text: string) =>
+  text.replace(/\p{L}+/gu, (w) => HINDI_FOODS[w.toLowerCase()] ?? w).replace(/\b(aur|ya)\b/gi, "and");
+/** The same wishes in Hinglish: "peanut se allergy hai", "bina doodh ke", "egg nahi chahiye". */
+const AVOID_HINGLISH = [
+  new RegExp(String.raw`\b(${LIST}) (?:se|ki|ka) (?:\p{L}+ ){0,2}allerg`, "giu"),
+  new RegExp(String.raw`\bbina (${LIST})\b`, "gi"),
+  new RegExp(String.raw`\b(${LIST}) ke bina\b`, "gi"),
+  new RegExp(
+    String.raw`\b(${LIST}) (?:nahi|nahin|nhi|mat) (?:chahiye|khat[aeiou]|kha|daal|dal|dena|do|hona|ho)`,
+    "gi",
+  ),
+];
 const ALLERGIC = /(?<!\bnot )\b(?:allergic|allergy|allergies) to\s+([^.!?;]+)/gi;
 const NOT_FOOD = new Set([
   "",
@@ -113,9 +147,12 @@ const NOT_FOOD = new Set([
  * Foods the user says they must avoid. "Allergic to sesame" is kept even though restaurants do not report sesame:
  * the server then refuses, because it cannot check.
  */
-export function foodsToAvoid(text: string): string[] {
+export function foodsToAvoid(message: string): string[] {
+  const text = inEnglish(message);
   const split = (list: string) => list.toLowerCase().split(/\s*(?:,|&|\/|\band\b|\bor\b)\s*/);
-  const listed = AVOID.flatMap((p) => [...text.matchAll(p)].flatMap((m) => split(m[1]!)));
+  const listed = [...AVOID, ...AVOID_HINGLISH].flatMap((p) =>
+    [...text.matchAll(p)].flatMap((m) => split(m[1]!)),
+  );
   const declared = [...text.matchAll(ALLERGIC)].flatMap((m) => {
     // Only the start of each item: "soy please suggest something" means soy.
     const items = split(m[1]!).map((item) => /^tree ?nuts?|^[\p{L}-]+/u.exec(item)?.[0] ?? "");

@@ -65,6 +65,17 @@ import {
   type ToolCall,
 } from "./llm/types.ts";
 import { type AgentProfile, systemPrompt } from "./prompt.ts";
+import {
+  LANGUAGE_NOTES,
+  type Language,
+  languageFor,
+  LINES,
+  promisesSafety,
+  sayFinal,
+  sayPlaced,
+  sayReplace,
+} from "./replies.ts";
+import { readable } from "./roman.js";
 import type { ToolDefinition } from "./llm/types.ts";
 import type { ToolOutcome, ToolSession } from "./tools.ts";
 
@@ -130,13 +141,11 @@ const lower = (a: unknown, b: number | null) =>
   typeof a === "number" ? Math.min(a, b ?? a) : (b ?? undefined);
 
 /** Written by code from the server's preview, so the user always sees the real items and total. */
-function previewText(p: Preview, final: boolean, withAddress: boolean): string {
+function previewText(p: Preview, final: boolean, withAddress: boolean, lang: Language): string {
   const lines = p.items.map((i) => `- ${i.quantity} × ${i.name}: ${rupees(i.line_total)}`);
   const ask = final
-    ? `This order is above ₹2,000, so please confirm once more. Reply **yes** to place it for ${rupees(p.total)}.`
-    : `Shall I place this order? Reply **yes** to confirm.${
-        p.needs_additional_confirmation ? " It is above ₹2,000, so I will then ask you once more." : ""
-      }`;
+    ? sayFinal(lang, rupees(p.total))
+    : LINES.shallIPlace[lang] + (p.needs_additional_confirmation ? LINES.askTwice[lang] : "");
   return [
     `**${p.restaurant.name}**`,
     ...lines,
@@ -152,7 +161,11 @@ function previewText(p: Preview, final: boolean, withAddress: boolean): string {
  * model: it holds the confirmation id, recognises consent, and applies the user's limits to every tool call.
  */
 export async function runTurn(turn: Turn): Promise<TurnResult> {
-  const { tools, text } = turn;
+  const { tools } = turn;
+  // The checks read English letters and digits. Consent reads the user's own words, so nothing here can add a yes.
+  const text = readable(turn.text);
+  const earlier = turn.history.filter((m) => m.role === "user").map((m) => m.text);
+  const lang = languageFor(turn.text, earlier);
   const limits = turn.limits ?? DEFAULT_LIMITS;
   const emit = turn.emit ?? (() => {});
   const { pending } = turn.state;
@@ -171,7 +184,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   const allergies = [...new Set([...turn.profile.allergens, ...state.avoid])];
   const lookups = new Lookups(text);
   const offeredBefore = turn.state.offered;
-  const messages: Message[] = [{ role: "user", text }];
+  const messages: Message[] = [{ role: "user", text: turn.text }];
   const trace: TraceEntry[] = [];
   const calls: CallReport[] = [];
   const allNames = [...new Set(turn.dishNames?.values() ?? [])];
@@ -234,7 +247,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       [`${titleCase(name)} is not in this order.`, lookups.whyNot(name)].filter(Boolean).join(" "),
     );
     const text = (withAddress: boolean) =>
-      [before.trim(), missing.join("\n"), previewText(preview, final, withAddress), ...notes]
+      [before.trim(), missing.join("\n"), previewText(preview, final, withAddress, lang), ...notes]
         .filter(Boolean)
         .join("\n\n");
     // The street address is for the user only. It is not sent to the model's provider.
@@ -347,6 +360,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
           fact = `Your profile does not block ${names}.`;
         }
       }
+      if (fact === null && promisesSafety(sentence)) fact = ALLERGEN_NOTE;
       if (fact === null) kept.push(sentence);
       else {
         if (sentence.includes("\n")) kept.push("\n");
@@ -410,7 +424,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     return args;
   };
 
-  if (pending && isConsent(text)) {
+  if (pending && isConsent(turn.text)) {
     // Sent once and never repeated: a lost answer could belong to an order that exists.
     const placed = await callTool("place_order", { confirmation_id: pending.confirmationId });
     if (!placed.ok) {
@@ -430,11 +444,11 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     state.spendingLimit = null;
     return finish(
       "order_placed",
-      `Your order from ${order.restaurant.name} for ${rupees(order.total)} is placed. Order id: ${order.order_id}. Ask me any time to track or cancel it.`,
+      sayPlaced(lang, order.restaurant.name, rupees(order.total), order.order_id),
     );
   }
 
-  if (replacement && agreesToReplace(text)) {
+  if (replacement && agreesToReplace(turn.text)) {
     // The server compares cart, version and restaurant while it holds the lock, so a changed cart is never replaced.
     const added = await callTool("add_to_cart", {
       ...replacement.add,
@@ -483,10 +497,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     }
     record("clear_cart", {}, cleared);
     if (cleared.ok && !(cleared.result as unknown as Cart).items.length) {
-      return finish(
-        "replied",
-        "I cleared your cart. It is now empty, and nothing was ordered. What would you like next?",
-      );
+      return finish("replied", LINES.cleared[lang]);
     }
     // The cart is read again, because a lost answer does not show whether it was cleared.
     const now = await cartNow(false);
@@ -496,10 +507,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   // Requests that no search can answer get their question straight away. An answer to Genie's own question does not.
   const lastReply = turn.history.findLast((m) => m.role === "assistant")?.text ?? "";
   if (isVague(text) && !lastReply.includes("?")) {
-    return finish(
-      "replied",
-      "What are you in the mood for? You can name a dish, a cuisine, a spice level or a price limit.",
-    );
+    return finish("replied", LINES.mood[lang]);
   }
   const picking = isPick(text);
   if (picking && offeredBefore && !offeredBefore.length && !pending && !asked) {
@@ -569,12 +577,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   const recentlyAsked = [
     text,
     // "Yes" to Genie's question "Shall I cancel it?" counts when the request before it was to cancel.
-    ...(isConsent(text)
-      ? turn.history
-          .filter((m) => m.role === "user")
-          .slice(-1)
-          .map((m) => m.text)
-      : []),
+    ...(isConsent(turn.text) ? earlier.slice(-1).map(readable) : []),
   ];
 
   /**
@@ -658,7 +661,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
         return `The user asked for ${requested.map(titleCase).join(", ")}, and ${titleCase(plain)} is a different dish.`;
       }
       // "Yes" may accept an offer. Without one, the request before it still counts.
-      const before = isConsent(text) ? requestedDishes(recentlyAsked.at(-1)!, allNames) : [];
+      const before = isConsent(turn.text) ? requestedDishes(recentlyAsked.at(-1)!, allNames) : [];
       if (before.length && !isRequested(plain, before) && !offeredBefore?.includes(plain)) {
         return `The user asked for ${before.map(titleCase).join(", ")}, and ${titleCase(plain)} is a different dish.`;
       }
@@ -743,7 +746,12 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     };
     return finish(
       "awaiting_cart_replacement",
-      `Your cart has ${cart.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")} from **${cart.restaurant.name}**, and a cart can hold one restaurant. Shall I empty it and add ${cart.quantity} × ${cart.dish_name} from **${cart.new_restaurant.name}**? Reply **yes** to replace your cart. This does not place an order.`,
+      sayReplace(lang, {
+        inCart: cart.items.map((i) => `${i.quantity} × ${i.name}`).join(", "),
+        from: cart.restaurant.name,
+        dish: `${cart.quantity} × ${cart.dish_name}`,
+        to: cart.new_restaurant.name,
+      }),
     );
   };
 
@@ -771,6 +779,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     for (let step = 0; step < limits.maxSteps; step++) {
       const answer = await askModel(turn.provider, {
         system: systemPrompt(turn.profile, state, [
+          ...(LANGUAGE_NOTES[lang] ? [LANGUAGE_NOTES[lang]] : []),
           ...notes,
           ...(lookups.closed
             ? [
@@ -846,11 +855,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   } catch (error) {
     if (!(error instanceof LlmError)) throw error;
     console.warn(error.message);
-    return finish(
-      "model_failed",
-      "Sorry, I can't reach my language model right now. Nothing was ordered, and your cart is saved. Please try again soon.",
-      { failure: error },
-    );
+    return finish("model_failed", LINES.modelFailed[lang], { failure: error });
   }
   return swapped ? showCart("") : finish("step_limit", explained());
 }

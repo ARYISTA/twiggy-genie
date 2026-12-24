@@ -1,5 +1,7 @@
 // Finds statements in a model's reply that only the server can prove. Code then checks them, and replaces what is false.
 
+import { toRoman } from "./roman.js";
+
 /** One sentence with the white space after it, so that a reply can be put together again. */
 export function sentencesOf(text: string): string[] {
   const parts =
@@ -12,8 +14,9 @@ export function sentencesOf(text: string): string[] {
   }
   return joined;
 }
+/** Hindi is read in English letters, so that a claim in Devanagari is checked like one in Hinglish. */
 const plain = (sentence: string) =>
-  sentence
+  toRoman(sentence)
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[‘’]/g, "'")
