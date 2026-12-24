@@ -57,8 +57,8 @@ and press Send, so speech alone never orders anything. "Read aloud" is off until
 language you use.
 
 Without any setup, voice uses the browser's own speech: use Google Chrome, because Brave's does not answer and Firefox's is
-untested. An ElevenLabs key adds speech for Chrome, Brave, Edge and Firefox, and a voice for Twiggy. So far this was tested
-only against a stand-in for ElevenLabs, not the real service:
+untested. An ElevenLabs key adds speech for Chrome, Brave, Edge and Firefox, and a voice for Twiggy. The voice was tested with
+the real service. Speech recognition was tested only against a stand-in for it:
 
 1. Create a key at [elevenlabs.io](https://elevenlabs.io/app/settings/api-keys) and put it in `.env` as `ELEVENLABS_API_KEY`.
 2. Run `npm run voice:check`, and copy the id of a voice to `ELEVENLABS_VOICE_ID`.
