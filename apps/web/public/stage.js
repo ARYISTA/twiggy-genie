@@ -63,31 +63,43 @@ export function scene(cls, paint, scale = 2) {
 }
 
 // One slow clock for all moving sprites. It stops for hidden tabs and for people who asked for less motion.
-/** @type {Map<HTMLCanvasElement, (frame: number) => Sprite | null>} */
+/** @type {Map<HTMLCanvasElement, { paint: (frame: number) => Sprite | null, shown: Sprite | null }>} */
 const moving = new Map();
 let frame = 0;
 window.setInterval(() => {
   if (document.hidden || still.matches) return;
   frame++;
-  for (const [el, paint] of moving) {
+  for (const [el, one] of moving) {
     if (!el.isConnected) moving.delete(el);
-    else if (el.offsetParent) paint(frame)?.paintOn(el);
+    if (!el.isConnected || !el.checkVisibility()) continue;
+    const next = one.paint(frame);
+    // Poses are shared, so the same object means the same picture.
+    if (next && next !== one.shown) next.paintOn(el);
+    one.shown = next;
   }
 }, 220);
 /** @param {(frame: number) => Sprite | null} paint returns null when nothing changed @param {number} scale @param {string} [cls] */
 export function alive(paint, scale, cls = "") {
   const el = pixels(paint(0) ?? new Sprite(1, 1), scale, cls);
   // Added a moment later, because it is not on the page yet.
-  requestAnimationFrame(() => moving.set(el, paint));
+  requestAnimationFrame(() => moving.set(el, { paint, shown: null }));
   return el;
 }
 
-/** @param {any} target @param {Record<string, any>} keyframes @param {Record<string, any>} [options] */
+/** @param {Element} target @param {Record<string, any>} keyframes @param {Record<string, any>} [options] */
 export function move(target, keyframes, options = {}) {
   const lib = /** @type {any} */ (window).Motion;
-  if (!lib || still.matches || (Array.isArray(target) && !target.length)) return null;
-  return lib.animate(target, keyframes, { duration: 0.28, ease: EASE, ...options });
+  if (!lib || still.matches) return null;
+  // Motion fails on elements that are not shown. Movement is never worth an error in the work that started it.
+  if (!target.checkVisibility()) return null;
+  try {
+    return lib.animate(target, keyframes, { duration: 0.28, ease: EASE, ...options });
+  } catch {
+    return null;
+  }
 }
+/** Ends all movement in a part of the page that is about to be hidden. @param {Element} el */
+export const settle = (el) => el.getAnimations({ subtree: true }).forEach((a) => a.cancel());
 /** A page, message or dialog that has just appeared. @param {Element} el @param {number} [delay] */
 export const reveal = (el, delay = 0) =>
   move(el, { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0)"] }, { delay });
@@ -96,10 +108,9 @@ export const cascade = (list) => list.slice(0, 9).forEach((el, i) => reveal(el, 
 /** @param {Element | null} el */
 export const pop = (el) => el && move(el, { transform: ["scale(1.35)", "scale(1)"] }, { duration: 0.32 });
 
-/** A copy of a drawing travels from one element to another. @param {Element} from @param {Element | null | undefined} to @param {Sprite} sprite */
-export function fly(from, to, sprite) {
+/** A copy of a drawing travels to an element, which then reacts. @param {DOMRect} a where it starts @param {Element | null | undefined} to @param {Sprite} sprite */
+export function fly(a, to, sprite) {
   if (!to || still.matches || !(/** @type {any} */ (window).Motion)) return;
-  const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
   if (!b.width) return;
   const el = pixels(sprite, 2, "flying");
@@ -108,7 +119,11 @@ export function fly(from, to, sprite) {
     `translate(${Math.round(x - sprite.w)}px, ${Math.round(y - sprite.h)}px) scale(${k})`;
   const [ax, ay] = [a.left + a.width / 2, a.top + a.height / 2];
   const [bx, by] = [b.left + b.width / 2, b.top + b.height / 2];
-  const done = () => el.remove();
+  const done = () => {
+    el.remove();
+    pop(to);
+    burst(bx, by);
+  };
   Promise.resolve(
     move(
       el,
@@ -121,37 +136,33 @@ export function fly(from, to, sprite) {
   ).then(done, done);
 }
 
-/** Marigold petals for a placed order: one short shower. */
-export function celebrate() {
-  if (still.matches || !(/** @type {any} */ (window).Motion)) return;
-  const kinds = ["mango", "tomato", "leaf"].map((kind) => {
-    const colours = {
-      mango: ["#ef8c18", "#ffd564"],
-      tomato: ["#cf3428", "#fb8a62"],
-      leaf: ["#2f8742", "#8dcc5c"],
-    }[kind] ?? ["#ef8c18", "#ffd564"];
-    return new Sprite(7, 7).ball(3, 3, 3, 2.6, colours, { lift: 0.5 }).outline();
-  });
+/** Marigold petals, seen from above. */
+export const petals = () =>
+  [
+    ["#ef8c18", "#ffd564"],
+    ["#cf3428", "#fb8a62"],
+    ["#2f8742", "#8dcc5c"],
+  ].map((colours) => new Sprite(7, 7).ball(3, 3, 3, 2.6, colours, { lift: 0.5 }).outline());
+
+/** Eight crumbs jump out of a point. @param {number} x @param {number} y */
+function burst(x, y) {
   const box = document.createElement("div");
   box.className = "petals";
   document.body.append(box);
-  const [w, h] = [innerWidth, innerHeight];
-  const falls = Array.from({ length: 34 }, (_, i) => {
-    const el = pixels(/** @type {Sprite} */ (kinds[i % 3]), 2 + (i % 2));
+  const kinds = petals();
+  const jumps = Array.from({ length: 8 }, (_, i) => {
+    const el = pixels(/** @type {Sprite} */ (kinds[i % 3]), 1);
     box.append(el);
-    const x = Math.random() * w;
-    const drift = (Math.random() - 0.5) * 160;
+    const turn = (i / 8) * Math.PI * 2;
+    const [dx, dy] = [Math.cos(turn) * 34, Math.sin(turn) * 28];
     return move(
       el,
       {
-        transform: [
-          `translate(${x}px, -30px) rotate(0deg)`,
-          `translate(${x + drift}px, ${h * (0.55 + Math.random() * 0.5)}px) rotate(${Math.random() * 540 - 270}deg)`,
-        ],
-        opacity: [1, 1, 0],
+        transform: [`translate(${x}px, ${y}px)`, `translate(${x + dx}px, ${y + dy}px)`],
+        opacity: [1, 0],
       },
-      { duration: 1.5 + Math.random() * 0.9, delay: Math.random() * 0.35, ease: "easeOut" },
+      { duration: 0.4 },
     );
   });
-  Promise.allSettled(falls).then(() => box.remove());
+  Promise.allSettled(jumps).then(() => box.remove());
 }

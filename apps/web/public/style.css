@@ -749,11 +749,132 @@ dialog.again {
   display: inline-flex;
   align-items: center;
   gap: var(--s2);
+  min-height: 48px;
   color: var(--ink);
   font: 800 1.35rem/1 var(--display);
   letter-spacing: -0.02em;
   text-decoration: none;
   white-space: nowrap;
+}
+
+.logo .pixels {
+  transition: translate var(--quick);
+}
+.logo > span:not(.unseen) {
+  background: linear-gradient(var(--mango) 0 0) left bottom / 0 4px no-repeat;
+  padding-bottom: 3px;
+  transition: background-size var(--quick);
+}
+@media (hover: hover) {
+  .logo:hover .pixels {
+    translate: 0 -3px;
+  }
+  .logo:hover > span:not(.unseen) {
+    background-size: 100% 4px;
+  }
+}
+.logo:active .pixels {
+  translate: 0 2px;
+}
+.mascot {
+  touch-action: manipulation;
+}
+
+/* Sound settings */
+.sound-button {
+  width: 48px;
+  padding-inline: 0;
+}
+.bar .sound-button {
+  --edge-colour: var(--line);
+  --lip: transparent;
+  flex: none;
+}
+#sound {
+  --edge-colour: var(--ink);
+  inset: auto;
+  position: fixed;
+  width: 270px;
+  margin: 0;
+  padding: var(--s4);
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--edge), var(--lift);
+}
+#sound:popover-open {
+  display: grid;
+  gap: var(--s4);
+}
+button.switch {
+  --edge-colour: transparent;
+  --face: transparent;
+  --lip: transparent;
+  justify-content: space-between;
+  padding: 0;
+}
+.switch i {
+  --edge-colour: var(--ink);
+  width: 52px;
+  height: 26px;
+  margin: 2px;
+  background: linear-gradient(var(--ink) 0 0) 4px center / 18px 18px no-repeat var(--sand);
+  box-shadow: var(--edge);
+  transition: background-position var(--quick);
+}
+.switch[aria-checked="true"] i {
+  background-color: #8dcc5c;
+  background-position: calc(100% - 4px) center;
+}
+#sound input[type="range"] {
+  min-height: 32px;
+  padding: 0;
+  box-shadow: none;
+  background: none;
+  accent-color: var(--tomato);
+}
+
+/* Twiggy, for a moment. It never takes a click. */
+.cameo {
+  position: fixed;
+  z-index: 40;
+  bottom: 0;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  width: 260px;
+  margin-left: -130px;
+  pointer-events: none;
+}
+.cameo p {
+  --edge-colour: var(--ink);
+  padding: var(--s2) var(--s4) calc(var(--s2) + 2px);
+  background: var(--paper);
+  box-shadow: var(--edge);
+  font: 750 1.35rem/1.1 var(--display);
+  text-align: center;
+}
+/* Only seen when loading takes a moment. */
+.fetching {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--soft);
+  font-weight: 550;
+  animation: late 160ms 300ms both;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+.shop-grid > .fetching {
+  grid-column: 1 / -1;
+}
+.duo {
+  display: flex;
+  align-items: flex-end;
 }
 
 /* ---------- 4 Pages ---------- */
@@ -874,7 +995,7 @@ dialog.again {
   z-index: 1;
 }
 .star > :last-child {
-  margin-top: -34px;
+  margin-top: -42px;
 }
 .passing {
   position: absolute;
@@ -1093,6 +1214,17 @@ dialog.again {
   margin-top: var(--s2);
 }
 
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+.top nav {
+  display: flex;
+  gap: var(--s2);
+}
+
 /* Waiting for the server */
 .waiting-room {
   display: grid;
@@ -1279,9 +1411,6 @@ dialog.again {
   background: var(--mango-tint);
   overflow: hidden;
 }
-.face .pixels {
-  margin: 4px 2px 0;
-}
 .bubble.genie {
   --edge-colour: var(--line);
   background: var(--paper);
@@ -1441,7 +1570,9 @@ dialog.again {
   justify-content: space-between;
   margin-bottom: var(--s3);
 }
-.side .close {
+.side .close,
+.side .logo,
+.main-nav .home-tab {
   display: none;
 }
 #cart {
@@ -1761,12 +1892,12 @@ dialog.again {
 @media (min-width: 1420px) {
   .keeper {
     position: absolute;
-    left: max(24px, calc((100% - 760px) / 2 - 156px));
+    left: max(4px, calc((100% - 760px) / 2 - 150px));
     bottom: calc(100% + 3px);
     display: grid;
     justify-items: center;
     gap: var(--s2);
-    width: 120px;
+    width: 144px;
     pointer-events: none;
   }
   .keeper p {
@@ -1805,8 +1936,16 @@ dialog.again {
     transform: none;
     transition-delay: 0s;
   }
-  .side .close {
+  .side .close,
+  .side .logo {
     display: inline-flex;
+  }
+  .side .logo span:not(.unseen) {
+    display: none;
+  }
+  .side h2 {
+    margin-right: auto;
+    margin-left: var(--s3);
   }
   #veil {
     position: fixed;
@@ -1825,7 +1964,8 @@ dialog.again {
 }
 @media (max-width: 960px) {
   .limits .more,
-  .bar .logo span {
+  .bar .logo span:not(.unseen),
+  .cart-button span {
     display: none;
   }
 }
@@ -1839,7 +1979,7 @@ dialog.again {
     position: absolute;
     right: 0.75rem;
     bottom: 10px;
-    scale: 0.5;
+    scale: 0.6667;
     transform-origin: right bottom;
   }
   .star > :last-child {
@@ -1867,12 +2007,12 @@ dialog.again {
     box-shadow: var(--edge);
   }
   .host .pixels {
-    scale: 0.5;
+    scale: 0.6667;
     transform-origin: bottom;
   }
   .host {
     left: auto;
-    right: -40px;
+    right: -20px;
     bottom: 10px;
     translate: 0 0;
   }
@@ -1912,22 +2052,23 @@ dialog.again {
     gap: var(--s2);
     padding: var(--s1) var(--s3);
   }
-  .bar .logo span {
-    display: none;
-  }
   .limits {
     margin-right: auto;
   }
-  #greeting .genie-now {
-    width: 120px;
-    height: 152px;
+  .main-nav .home-tab {
+    display: flex;
+  }
+  /* Twiggy stands on the tab bar and comes up from behind it. */
+  .cameo {
+    z-index: 9;
+    bottom: calc(59px + env(safe-area-inset-bottom));
   }
   .main-nav {
     position: fixed;
     z-index: 10;
     inset: auto 0 0;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 0;
     margin: 0;
     padding-bottom: env(safe-area-inset-bottom);
@@ -2029,6 +2170,9 @@ dialog.again {
   .told .steps .now {
     border-color: var(--mango);
   }
+  [data-status="DELIVERED"] .told .steps .now {
+    border-color: var(--leaf);
+  }
   .told .eta {
     display: flex;
     align-items: baseline;
@@ -2054,6 +2198,17 @@ dialog.again {
   }
 }
 @media (max-width: 420px) {
+  .top .logo {
+    gap: var(--s1);
+    font-size: 1.12rem;
+  }
+  .top .button {
+    padding-inline: 0.7rem;
+    white-space: nowrap;
+  }
+  .limits {
+    padding-inline: 0.55rem;
+  }
   .pair {
     grid-template-columns: minmax(0, 1fr);
   }

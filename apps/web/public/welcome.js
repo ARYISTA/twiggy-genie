@@ -1,21 +1,47 @@
 // What visitors see before they sign in: the food street, how it works, and the forms.
 import { cloud, courier, food, genie, shop, street } from "./art.js";
 import { enter, go } from "./app.js";
+import { send } from "./chat.js";
+import { brand, soundButton } from "./header.js";
+import { hop, mascot } from "./mascot.js";
 import { profileFields, readProfile } from "./profile.js";
+import { sound } from "./sound.js";
 import { alive, icon, move, pixels, reveal, scene } from "./stage.js";
 import { api, app, CHAT, draft, keepDraft, store, TOKEN } from "./state.js";
-import { during, fill, h } from "./ui.js";
+import { $, during, fill, h, plural } from "./ui.js";
 
-const logo = () =>
-  h("a", { class: "logo", href: "#/" }, pixels(genie("calm").cut(10, 0, 40, 38), 1), "Twiggy Genie");
+/** The words under the question. For a signed-in user, what waits for them. */
+function aside() {
+  if (!app.profile)
+    return ["No account needed to try it. ", h("a", { href: "#/signup" }, "Or create one"), "."];
+  const dishes = app.cart?.items.length ?? 0;
+  return [
+    dishes ? `You have ${plural(dishes, "dish", "dishes")} in your cart. ` : "You are logged in. ",
+    h("a", { href: "#/shops" }, "See restaurants"),
+    ".",
+  ];
+}
+/** @param {string} text */
+function askGenie(text) {
+  if (!app.profile) {
+    keepDraft(text);
+    return go("try");
+  }
+  go("genie");
+  if (!text.trim()) return $("text").focus();
+  if (!app.busy && app.options.genie) return void send(text);
+  // Genie is still busy with the last message.
+  keepDraft(text);
+  $("text").value = text;
+}
 
-/** @param {Element} root */
-export function showLanding(root) {
+/** The home page. Logged-in users see it as well. @param {Element} root @param {boolean} arrived from another page */
+export function showLanding(root, arrived) {
   const ask = h("input", {
     "aria-label": "What do you feel like eating?",
     placeholder: "Dosa under ₹300, no peanuts",
     maxlength: 1000,
-    value: draft(),
+    value: app.profile ? "" : draft(),
   });
   const page = h(
     "div",
@@ -34,8 +60,15 @@ export function showLanding(root) {
       h(
         "header",
         { class: "top" },
-        logo(),
-        h("nav", null, h("a", { class: "button", href: "#/login" }, "Log in")),
+        brand(),
+        h(
+          "nav",
+          null,
+          soundButton(),
+          app.profile
+            ? h("a", { class: "button", href: "#/genie" }, "Open app")
+            : h("a", { class: "button", href: "#/login" }, "Log in"),
+        ),
       ),
       h(
         "div",
@@ -45,7 +78,7 @@ export function showLanding(root) {
           { class: "words" },
           h(
             "h1",
-            null,
+            { tabindex: -1 },
             h("span", null, "Say it. "),
             h("span", null, "Genie finds it. "),
             h("span", null, "You say yes."),
@@ -61,31 +94,15 @@ export function showLanding(root) {
               class: "ask",
               onsubmit: (/** @type {any} */ e) => {
                 e.preventDefault();
-                keepDraft(ask.value);
-                go("try");
+                askGenie(ask.value);
               },
             },
             ask,
             h("button", { class: "primary" }, "Ask Genie"),
           ),
-          h(
-            "p",
-            { class: "aside" },
-            "No account needed to try it. ",
-            h("a", { href: "#/signup" }, "Or create one"),
-            ".",
-          ),
+          h("p", { class: "aside" }, aside()),
         ),
-        h(
-          "div",
-          { class: "star" },
-          alive(
-            (f) => genie(f % 40 > 32 ? "happy" : "calm", { frame: f >> 2, blink: f % 19 === 0 }),
-            4,
-            "big",
-          ),
-          pixels(cloud(), 4),
-        ),
+        h("div", { class: "star" }, mascot("idle", 3, { friendly: true }), pixels(cloud(), 4)),
       ),
       h(
         "div",
@@ -107,7 +124,7 @@ export function showLanding(root) {
             "div",
             { class: "panel" },
             h("p", { class: "say" }, "Something spicy under ₹300. No peanuts."),
-            pixels(genie("think"), 3),
+            pixels(genie("think"), 2),
           ),
           h("h3", null, "Tell Genie"),
           h("p", null, "Type it the way you would say it. Change your mind as often as you like."),
@@ -175,7 +192,9 @@ export function showLanding(root) {
         null,
         "A competition demo. Restaurants, orders and deliveries are simulated, and nothing is charged.",
       ),
-      h("a", { class: "button", href: "#/try" }, "Try it now"),
+      app.profile
+        ? h("a", { class: "button", href: "#/genie" }, "Open app")
+        : h("a", { class: "button", href: "#/try" }, "Try it now"),
     ),
   );
   fill(root, page);
@@ -189,6 +208,9 @@ export function showLanding(root) {
     },
     { duration: 0.75, delay: 0.2 },
   );
+  if (!arrived) return;
+  hop(page.querySelector(".logo .pixels"));
+  page.querySelector("h1")?.focus({ preventScroll: true });
 }
 
 const TABS = /** @type {const} */ ([
@@ -266,12 +288,13 @@ export function showForm(root, tab) {
       }
       store.removeItem(CHAT);
       await enter();
+      sound.play(tab === "login" ? "login_success" : "signup_success");
     });
   };
   const card = h(
     "main",
     { class: "desk" },
-    h("h1", { class: "display", tabindex: -1 }, title),
+    h("div", { class: "title" }, h("h1", { class: "display", tabindex: -1 }, title), soundButton()),
     h("p", null, lead),
     h(
       "nav",
@@ -296,12 +319,8 @@ export function showForm(root, tab) {
         "div",
         { class: "view" },
         scene("sky", street, (w) => (w > 700 ? 4 : w > 420 ? 3 : 2)),
-        logo(),
-        h(
-          "div",
-          { class: "host" },
-          alive((f) => genie("calm", { frame: f >> 2, blink: f % 19 === 0 }), 4),
-        ),
+        brand(),
+        h("div", { class: "host" }, mascot("idle", 3, { friendly: true })),
       ),
       card,
     ),

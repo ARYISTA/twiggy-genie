@@ -2,6 +2,7 @@
 import { loadShops, forgetShops } from "./shops.js";
 import { refresh } from "./cart.js";
 import { newChat } from "./chat.js";
+import { brand } from "./header.js";
 import { signOut } from "./app.js";
 import { api, app, defaultAddress } from "./state.js";
 import { $, DIET, dialog, during, fill, h, rupees, toast, words } from "./ui.js";
@@ -175,6 +176,7 @@ export function openSettings() {
   const address = defaultAddress();
   const el = dialog(
     "settings",
+    h("nav", { "aria-label": "Home" }, brand({ onclick: () => el.close() })),
     h("h2", null, "Your profile"),
     h("p", { class: "hint" }, app.profile.email ?? "A test user without an email"),
     h(

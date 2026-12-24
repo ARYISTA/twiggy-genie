@@ -16,6 +16,8 @@ const SCRIPTS = [
   "cart",
   "chat",
   "connect",
+  "header",
+  "mascot",
   "orders",
   "profile",
   "shops",

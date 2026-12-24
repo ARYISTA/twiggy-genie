@@ -1,10 +1,13 @@
 // The live cart and the review before an order. The server computes every price, limit and warning shown here.
 import { ApiError } from "./api.js";
-import { food, genie } from "./art.js";
+import { food } from "./art.js";
 import { go } from "./app.js";
-import { forgetChoices } from "./chat.js";
+import { forgetChoices, react } from "./chat.js";
+import { brand } from "./header.js";
+import { mascot } from "./mascot.js";
 import { orderPlaced, showOrders } from "./orders.js";
 import { syncMenu } from "./shops.js";
+import { sound } from "./sound.js";
 import { fly, icon, pixels, pop, reveal } from "./stage.js";
 import { api, app } from "./state.js";
 import { $, dialog, during, fill, h, messageOf, plural, rupees, time, toast } from "./ui.js";
@@ -16,6 +19,7 @@ export const cartPanel = () =>
     h(
       "header",
       null,
+      brand(),
       h("h2", { tabindex: -1 }, "Your cart"),
       h("button", { class: "bare close", onclick: () => openCart(false) }, "Close"),
     ),
@@ -46,7 +50,7 @@ export function stepper(item, root) {
     during(e.currentTarget, async () => {
       const label = e.currentTarget.getAttribute("aria-label");
       try {
-        showCart(await api.setQuantity(app.cart, item.dish_id, quantity));
+        cartChanged(await api.setQuantity(app.cart, item.dish_id, quantity));
         // The buttons are new, so the focus has to be put back for people who use the keyboard.
         root()
           ?.querySelector(`button[aria-label="${CSS.escape(label)}"]`)
@@ -83,6 +87,19 @@ export function stepper(item, root) {
   );
 }
 
+const countOf = (/** @type {any} */ cart) =>
+  cart?.items.reduce((/** @type {number} */ n, /** @type {any} */ i) => n + i.quantity, 0) ?? 0;
+/** The user or Genie changed the cart, and this is the server's answer. Other updates use showCart, without a reaction. @param {any} next */
+export function cartChanged(next) {
+  const before = app.cart;
+  showCart(next);
+  if (before && before.cart_id === next.cart_id && before.version === next.version) return;
+  const less =
+    next.items.length === 0 ||
+    (before?.restaurant?.id === next.restaurant?.id && countOf(next) < countOf(before));
+  sound.play(less ? "remove_from_cart" : "add_to_cart");
+  if (!less) react("happy", "Good choice", 2200);
+}
 let shownCount = 0;
 export function showCart(/** @type {any} */ next) {
   const before = app.cart;
@@ -92,7 +109,7 @@ export function showCart(/** @type {any} */ next) {
   const el = $("cart");
   if (!el) return;
   const cart = next;
-  const count = cart.items.reduce((/** @type {number} */ n, /** @type {any} */ i) => n + i.quantity, 0);
+  const count = countOf(cart);
   for (const badge of document.querySelectorAll(".cart-count")) {
     badge.textContent = String(count);
     /** @type {HTMLElement} */ (badge).hidden = !count;
@@ -110,7 +127,7 @@ export function showCart(/** @type {any} */ next) {
       h(
         "div",
         { class: "empty" },
-        pixels(genie("calm"), 2),
+        mascot("idle", 2),
         h("p", { class: "display" }, "Nothing cooking yet"),
         h("p", null, "Ask Genie, or pick a dish from a restaurant."),
         h("button", { onclick: () => (openCart(false), go("shops")) }, "See restaurants"),
@@ -122,7 +139,7 @@ export function showCart(/** @type {any} */ next) {
   const lines = cart.items.map((/** @type {any} */ i) =>
     h(
       "li",
-      null,
+      { "data-line": i.dish_id },
       pixels(food(i.name), 1),
       h("span", { class: "dish" }, i.name, h("small", null, `${rupees(i.unit_price)} each`)),
       h("span", { class: "money" }, rupees(i.line_total)),
@@ -162,7 +179,7 @@ export function showCart(/** @type {any} */ next) {
           "data-act": true,
           disabled: app.busy,
           onclick: (/** @type {any} */ e) =>
-            during(e.currentTarget, async () => showCart(await api.clearCart())),
+            during(e.currentTarget, async () => cartChanged(await api.clearCart())),
         },
         "Clear cart",
       ),
@@ -191,13 +208,20 @@ function budgetBar(total, budget) {
  */
 export async function addDish(dish, from) {
   const { cart } = app;
-  const land = () => fly(from, wide.matches ? $("cart") : $("cart-button"), food(dish.name));
+  // Taken now, because the button is replaced when the cart changes.
+  const start = from.getBoundingClientRect();
+  const land = () =>
+    fly(
+      start,
+      wide.matches ? document.querySelector(`[data-line="${dish.id}"] .pixels`) : $("cart-button"),
+      food(dish.name),
+    );
   try {
     const next = await api.addDish(dish.id, {
       ...(cart.cart_id && { expected: { cart_id: cart.cart_id, version: cart.version } }),
     });
+    cartChanged(next);
     land();
-    showCart(next);
   } catch (e) {
     if (!(e instanceof ApiError) || e.code !== "CART_HAS_OTHER_RESTAURANT") {
       await refresh();
@@ -244,9 +268,10 @@ function askToReplace(dish, other, land) {
                   },
                 });
                 el.close();
+                cartChanged(next);
                 land();
-                showCart(next);
               } catch (error) {
+                sound.play("error");
                 el.querySelector(".error").textContent = messageOf(error);
                 await refresh();
               }
@@ -260,6 +285,7 @@ function askToReplace(dish, other, land) {
 
 /** Shows exactly what the server will order. Only the button in this dialog can place it. @param {any} preview @param {boolean} [again] */
 function reviewOrder(preview, again = false) {
+  sound.play("checkout");
   const el = dialog(
     `receipt ${again ? "again" : ""}`,
     h("h2", null, again ? "Confirm once more" : "Review your order"),
@@ -316,9 +342,11 @@ function reviewOrder(preview, again = false) {
                 toast(`Order placed with ${result.order.restaurant.name}.`);
                 openCart(false);
                 go("orders");
-                orderPlaced();
+                await refresh();
+                return orderPlaced();
               }
             } catch (failure) {
+              sound.play("error");
               const unknown = failure instanceof ApiError && (failure.status === 0 || failure.status >= 500);
               error.textContent = unknown
                 ? "It is not clear whether the order went through. Check your orders before you try again."

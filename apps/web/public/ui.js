@@ -1,5 +1,6 @@
 // Building blocks of every page. Text is always set as text, never as HTML.
 import { ApiError } from "./api.js";
+import { sound } from "./sound.js";
 import { reveal } from "./stage.js";
 
 /**
@@ -70,6 +71,7 @@ export async function during(el, work) {
   try {
     await work();
   } catch (e) {
+    sound.play("error");
     if (error) error.textContent = messageOf(e);
     else toast(messageOf(e));
   } finally {

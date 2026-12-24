@@ -1,5 +1,6 @@
 // Restaurants and menus. The server decides what is shown and what can be ordered.
-import { food, genie, signature, storefront } from "./art.js";
+import { food, signature, storefront } from "./art.js";
+import { fetching, mascot } from "./mascot.js";
 import { go } from "./app.js";
 import { addDish, stepper } from "./cart.js";
 import { cascade, icon, pixels, scene } from "./stage.js";
@@ -102,7 +103,8 @@ export async function loadShops() {
   const mine = ++asked;
   const grid = $("shop-grid");
   if (!offered.length) drawFilters();
-  if (!grid.querySelector(".shop")) fill(grid, bones(6, "shop-bone"));
+  if (!grid.querySelector(".shop"))
+    fill(grid, fetching("search", "Genie is checking the kitchens"), bones(6, "shop-bone"));
   grid.setAttribute("aria-busy", "true");
   const plain = !filter.query && !filter.cuisine && !filter.cheap && !filter.fast && !filter.spicy;
   try {
@@ -141,7 +143,7 @@ const trouble = (e, again) =>
   h(
     "div",
     { class: "empty" },
-    pixels(genie("sorry"), 2),
+    mascot("help"),
     h("p", { class: "display" }, "That did not load"),
     h("p", null, messageOf(e)),
     h("button", { class: "primary", onclick: again }, "Try again"),
@@ -151,7 +153,7 @@ const nothing = (reason) =>
   h(
     "div",
     { class: "empty" },
-    pixels(genie("sorry"), 2),
+    mascot("confused"),
     h("p", { class: "display" }, "No match on this street"),
     h("p", null, reason?.message ?? "Try fewer filters."),
     reason?.alternatives.length > 0 && [
@@ -220,6 +222,7 @@ export async function loadMenu(id) {
   fill(
     page,
     back,
+    fetching("cook", "Genie is reading the menu"),
     h("div", { class: "bone banner-bone" }),
     h("div", { class: "dish-grid" }, bones(6, "dish-bone")),
   );

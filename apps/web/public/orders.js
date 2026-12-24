@@ -1,9 +1,11 @@
 // Orders. Every status, time and "can cancel" comes from the server. The street only shows them.
-import { courier, food, genie, route, steam } from "./art.js";
+import { courier, food, route, steam } from "./art.js";
 import { go } from "./app.js";
 import { refresh } from "./cart.js";
+import { cheerDelivery, cheerOrder, mascot } from "./mascot.js";
 import { cuisineOf } from "./shops.js";
-import { alive, celebrate, isStill, pixels, reveal, scene } from "./stage.js";
+import { sound } from "./sound.js";
+import { alive, isStill, petals, pixels, reveal, scene } from "./stage.js";
 import { api, app } from "./state.js";
 import { $, dialog, during, fill, h, plural, rupees, time, toast, words } from "./ui.js";
 
@@ -68,7 +70,7 @@ export function showOrders(/** @type {any[]} */ next) {
       h(
         "div",
         { class: "empty" },
-        pixels(courier({ parked: true }), 3),
+        h("div", { class: "duo" }, mascot("idle"), pixels(courier({ parked: true }), 2)),
         h("p", { class: "display" }, "No deliveries yet"),
         h("p", null, "Your orders appear here, with the way from the kitchen to your door."),
         h("button", { class: "primary", onclick: () => go("genie") }, "Ask Genie"),
@@ -212,7 +214,7 @@ function tracker(first) {
         courier({ parked: waits() }).paintOn(rider);
         smoke.hidden = next.status !== "PREPARING";
         place();
-        if (next.status === "DELIVERED" && !$("page-orders").hidden) celebrate();
+        if (next.status === "DELIVERED") delivered(next);
       } else smoke.hidden = next.status !== "PREPARING";
     },
   };
@@ -220,7 +222,7 @@ function tracker(first) {
 function askToCancel(/** @type {any} */ order) {
   const el = dialog(
     "",
-    pixels(genie("sorry"), 2),
+    mascot("confused"),
     h("h2", null, "Cancel this order?"),
     h(
       "p",
@@ -251,8 +253,19 @@ function askToCancel(/** @type {any} */ order) {
     ),
   );
 }
-/** An order exists now. The server said so. */
-export const orderPlaced = () => celebrate();
+/** An order exists now: the server said so, and app.orders has been loaded again. */
+export function orderPlaced() {
+  sound.play("order_success");
+  const dishes = app.orders[0]?.items.map((/** @type {any} */ i) => i.name) ?? [];
+  cheerOrder(app.orders.length === 1, dishes, petals());
+}
+/** The status from the server became DELIVERED while this app was open. @param {any} order */
+function delivered(order) {
+  sound.play("order_delivered");
+  // Not visible when another page or the landing page is shown.
+  if ($("page-orders").checkVisibility()) cheerDelivery(order.items[0]?.name ?? "");
+  else toast(`Your order from ${order.restaurant.name} has arrived.`);
+}
 
 window.setInterval(() => {
   if (!app.profile || app.busy || document.hidden || !app.orders.some(running)) return;

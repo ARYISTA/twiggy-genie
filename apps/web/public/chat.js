@@ -1,10 +1,12 @@
 // The conversation with Genie: messages, the ticket of tool steps, and the buttons for a yes.
 import { ApiError } from "./api.js";
 import { food, genie, genieHead } from "./art.js";
-import { refresh, showCart } from "./cart.js";
+import { cartChanged, refresh } from "./cart.js";
 import { waitUntilReady } from "./connect.js";
 import { orderPlaced } from "./orders.js";
 import { go } from "./app.js";
+import { headShot, hop, mascot, pose } from "./mascot.js";
+import { sound } from "./sound.js";
 import { alive, isStill, pixels, reveal } from "./stage.js";
 import { api, app, CHAT, draft, keepDraft, store } from "./state.js";
 import { $, during, fill, h, messageOf, rich, toast, words } from "./ui.js";
@@ -12,15 +14,17 @@ import { $, during, fill, h, messageOf, rich, toast, words } from "./ui.js";
 // ---------- Genie's face ----------
 
 /** @type {import("./art.js").Mood} */
-let mood = "calm";
+let mood = "idle";
 let moodTimer = 0;
 /** @param {import("./art.js").Mood} next @param {string} [says] @param {number} [backAfterMs] */
 function feel(next, says = "Ready for your order", backAfterMs = 0) {
+  const changed = mood !== next;
   mood = next;
   clearTimeout(moodTimer);
-  if (backAfterMs) moodTimer = window.setTimeout(() => feel("calm"), backAfterMs);
+  if (backAfterMs) moodTimer = window.setTimeout(() => feel("idle"), backAfterMs);
   const line = $("genie-says");
   if (line && line.textContent !== says) line.textContent = says;
+  if (changed && next !== "idle") document.querySelectorAll(".genie-now").forEach(hop);
   // The slow clock is off for people who asked for less motion, but the face still tells the state.
   if (isStill())
     document
@@ -28,10 +32,13 @@ function feel(next, says = "Ready for your order", backAfterMs = 0) {
       .forEach((el) => faces(el)(0).paintOn(/** @type {HTMLCanvasElement} */ (el)));
 }
 const faces = (/** @type {Element} */ el) => (el.classList.contains("whole") ? whole : head);
-const quick = () => mood === "work" || mood === "think" || mood === "happy";
-const pose = (/** @type {number} */ f) => ({ frame: quick() ? f >> 1 : 0, blink: f % 19 === 0 && f > 0 });
-const whole = (/** @type {number} */ f) => genie(mood, pose(f));
-const head = (/** @type {number} */ f) => genieHead(mood, pose(f));
+const whole = (/** @type {number} */ f) => genie(mood, pose(mood, f));
+const head = (/** @type {number} */ f) => genieHead(mood, pose(mood, f));
+
+/** Genie notices something outside the chat. Its own work comes first. @param {import("./art.js").Mood} next @param {string} says @param {number} ms */
+export function react(next, says, ms) {
+  if (!app.busy && !document.querySelector(".choices")) feel(next, says, ms);
+}
 
 // ---------- The page ----------
 
@@ -58,7 +65,10 @@ export function chatPage() {
           "aria-label": "Message to Genie",
           placeholder: "What are you craving?",
           value: draft(),
-          oninput: (/** @type {any} */ e) => keepDraft(e.currentTarget.value),
+          oninput: (/** @type {any} */ e) => {
+            keepDraft(e.currentTarget.value);
+            react("greet", "I am listening", 2500);
+          },
           onkeydown: (/** @type {KeyboardEvent} */ e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.isComposing)
               (e.preventDefault(), $("composer").requestSubmit());
@@ -81,6 +91,8 @@ const DOING = /** @type {Record<string, [string, string]>} */ ({
   track_order: ["Checking your order", "Checked your order"],
   cancel_order: ["Cancelling your order", "Cancelled your order"],
 });
+/** @type {Record<string, import("./art.js").Mood>} */
+const MOOD = { search_restaurants: "search", get_menu: "search", view_cart: "search", track_order: "search" };
 /** What a step was about, such as the search words. @param {any} args @param {any} [result] */
 const about = (args, result) => {
   const dish = result?.items?.find((/** @type {any} */ i) => i.dish_id === args?.dish_id);
@@ -116,12 +128,12 @@ function answerBubble(live = false) {
   const text = h("div", { class: "text" });
   const el = h("div", { class: "bubble genie" }, steps, text);
   // Only the latest answer has a face that moves.
-  document.querySelectorAll(".face .genie-now").forEach((old) => old.replaceWith(pixels(genieHead(), 1)));
+  document.querySelectorAll(".face .genie-now").forEach((old) => old.replaceWith(headShot()));
   $("log").append(
     h(
       "div",
       { class: "answer" },
-      h("div", { class: "face" }, live ? alive(head, 1, "genie-now") : pixels(genieHead(), 1)),
+      h("div", { class: "face" }, live ? alive(head, 1, "genie-now") : headShot()),
       el,
     ),
   );
@@ -140,7 +152,7 @@ function askForYes(el, waiting) {
       ? ["Yes, place this order", "Not now", "No, don't order it."]
       : ["Yes, replace my cart", "Keep my cart", "No, keep my cart as it is."];
   el.classList.add("waiting");
-  feel("calm", waiting === "order" ? "Waiting for your yes" : "One question for you");
+  feel("idle", waiting === "order" ? "Waiting for your yes" : "One question for you");
   // The same words as typed by hand. The server alone decides what they confirm.
   el.append(
     h(
@@ -163,7 +175,7 @@ function greet() {
     h(
       "div",
       { id: "greeting" },
-      alive(whole, 3, "genie-now whole"),
+      mascot("idle", 2, { friendly: true }),
       h("p", { class: "display" }, app.options.genie ? "What are we eating?" : "Chat is off"),
       h(
         "p",
@@ -188,7 +200,7 @@ function greet() {
 export async function openChat() {
   const mine = app.session;
   greet();
-  feel("calm");
+  feel("idle");
   setBusy(false);
   const id = store.getItem(CHAT);
   if (!id || !app.options.genie) return;
@@ -266,6 +278,7 @@ export async function send(/** @type {string} */ raw) {
     );
   thinking("Genie is thinking");
   feel("think", "Thinking");
+  sound.play("genie_thinking");
   scrollDown();
   /** @type {any} */
   let open = null;
@@ -275,6 +288,7 @@ export async function send(/** @type {string} */ raw) {
   let sent = false;
   let reached = true;
   let placed = false;
+  let refused = false;
   try {
     // Asked before sending, because a message is sent only once.
     if (Date.now() - app.lastAnswer > MAY_SLEEP_AFTER_MS) {
@@ -292,23 +306,24 @@ export async function send(/** @type {string} */ raw) {
         open = { el: step(event.tool, event.arguments), args: event.arguments, tool: event.tool };
         steps.append(open.el);
         reveal(open.el);
-        feel("work", DOING[event.tool]?.[0]);
+        feel(MOOD[event.tool] ?? "cook", DOING[event.tool]?.[0]);
       } else if (event.type === "tool_result") {
         const done = step(event.tool, open?.tool === event.tool ? open.args : null, event);
         // A call that Genie's own rules refused has no start event.
         if (open?.tool === event.tool) open.el.replaceWith(done);
         else steps.append(done);
         open = null;
+        refused = !event.ok;
         feel("think", "Thinking");
         if (event.ok && ["add_to_cart", "clear_cart"].includes(event.tool))
           void api
             .cart()
-            .then((c) => mine === app.session && showCart(c))
+            .then((c) => mine === app.session && cartChanged(c))
             .catch(() => {});
       } else if (event.type === "text") {
         streamed += event.delta;
         fill(text, ...rich(streamed));
-        feel("calm", "Talking");
+        feel("idle", "Talking");
       } else if (event.type === "restart") streamed = "";
       else if (event.type === "done") {
         fill(text, ...rich(event.reply));
@@ -319,14 +334,16 @@ export async function send(/** @type {string} */ raw) {
               ? "replace"
               : null;
         placed = event.outcome === "order_placed";
-        if (placed) feel("happy", "Order placed", 6000);
-        else feel("calm");
+        if (placed) feel("celebrate", "Order placed", 6000);
+        else if (refused && !waiting) feel("confused", "That did not work out", 6000);
+        else feel("idle");
       } else if (event.type === "error") throw new ApiError(500, event.error.code, event.error.message);
       scrollDown();
     }
   } catch (e) {
     if (mine !== app.session) return;
-    feel("sorry", "Something went wrong", 8000);
+    feel("help", "I need a hand", 8000);
+    sound.play("error");
     const lost = e instanceof ApiError && (e.status === 0 || sent);
     fill(
       text,

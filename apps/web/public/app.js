@@ -1,18 +1,22 @@
 // Starts the web app, and decides which page is shown.
 import { ApiError } from "./api.js";
-import { courier, genie, shop } from "./art.js";
+import { courier, shop } from "./art.js";
 import { cartPanel, openCart, showCart } from "./cart.js";
 import { chatPage, CONNECTION, openChat } from "./chat.js";
 import { waitUntilReady } from "./connect.js";
+import { brand, soundButton } from "./header.js";
+import { mascot } from "./mascot.js";
 import { leaveOrders, ordersPage, resetOrders, showOrders } from "./orders.js";
 import { openSettings, showLimits } from "./profile.js";
 import { loadMenu, loadShops, menuPage, shopsPage } from "./shops.js";
-import { alive, icon, pixels, reveal } from "./stage.js";
+import { icon, pixels, reveal, settle } from "./stage.js";
 import { api, app, draft, keepDraft, store, TOKEN } from "./state.js";
 import { $, fill, h, messageOf, toast } from "./ui.js";
 import { showForm, showLanding } from "./welcome.js";
 
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
+// The home page has its own place. The app behind it stays as it is, so a running answer or an order is not disturbed.
+const home = /** @type {HTMLElement} */ (document.getElementById("home"));
 
 // ---------- Pages. The address after # names the page, so Back and links work. ----------
 
@@ -23,6 +27,7 @@ const PAGES = /** @type {const} */ ([
 ]);
 const here = () => location.hash.replace(/^#\/?/, "");
 let current = "";
+export const isHome = () => !home.hidden;
 
 /** @param {string} path */
 export function go(path) {
@@ -33,13 +38,29 @@ window.addEventListener("hashchange", () => {
   if (app.options) show();
 });
 
+let shownBefore = false;
 function show() {
   const path = here();
-  if (!app.profile) {
-    const form = path === "try" || path === "signup" || path === "login" ? path : null;
-    document.title = form ? "Twiggy Genie: start" : "Twiggy Genie: order food by chatting";
+  const form = path === "try" || path === "signup" || path === "login" ? path : null;
+  const atHome = !path || (!app.profile && !form);
+  const arrived = shownBefore;
+  shownBefore = true;
+  if (atHome !== isHome()) settle(atHome ? root : home);
+  root.hidden = atHome;
+  home.hidden = !atHome;
+  if (atHome) {
+    if (current === "orders") leaveOrders();
+    if (app.profile) openCart(false);
+    current = "home";
+    document.title = "Twiggy Genie: order food by chatting";
     window.scrollTo(0, 0);
-    return form ? showForm(root, form) : showLanding(root);
+    return showLanding(home, arrived);
+  }
+  fill(home);
+  if (!app.profile) {
+    document.title = "Twiggy Genie: start";
+    window.scrollTo(0, 0);
+    return showForm(root, /** @type {any} */ (form));
   }
   const [name = "", id = ""] = path.split("/");
   const page =
@@ -47,7 +68,11 @@ function show() {
   const changed = page !== current;
   if (current === "orders" && changed) leaveOrders();
   current = page;
-  for (const p of ["genie", "shops", "menu", "orders"]) $(`page-${p}`).hidden = p !== page;
+  for (const p of ["genie", "shops", "menu", "orders"]) {
+    const el = $(`page-${p}`);
+    if (p !== page && !el.hidden) settle(el);
+    el.hidden = p !== page;
+  }
   for (const link of document.querySelectorAll("[data-page]"))
     if (/** @type {HTMLElement} */ (link).dataset.page === (page === "menu" ? "shops" : page))
       link.setAttribute("aria-current", "page");
@@ -85,6 +110,7 @@ export async function enter() {
         id === "orders" && h("b", { class: "count order-count", hidden: true }),
       ),
     );
+  const homeTab = h("a", { class: "home-tab", href: "#/" }, icon("home"), "Home");
   fill(
     root,
     h(
@@ -93,18 +119,10 @@ export async function enter() {
       h(
         "header",
         { class: "bar" },
-        h(
-          "h1",
-          null,
-          h(
-            "a",
-            { class: "logo", href: "#/genie" },
-            pixels(genie().cut(10, 0, 40, 38), 1),
-            h("span", null, "Twiggy Genie"),
-          ),
-        ),
-        h("nav", { class: "main-nav", "aria-label": "Pages" }, links()),
+        h("h1", null, brand()),
+        h("nav", { class: "main-nav", "aria-label": "Pages" }, homeTab, links()),
         h("button", { class: "limits", id: "limits", onclick: openSettings, title: "Change your profile" }),
+        soundButton(),
         h(
           "button",
           { class: "cart-button", id: "cart-button", onclick: () => openCart(true) },
@@ -124,7 +142,7 @@ export async function enter() {
   showLimits();
   showCart(c);
   showOrders(o);
-  if (!/^(genie|shops|orders)/.test(here())) history.replaceState(null, "", "#/genie");
+  if (!/^(genie|shops|orders|$)/.test(here())) history.replaceState(null, "", "#/genie");
   show();
   await openChat();
 }
@@ -152,10 +170,11 @@ export async function signOut() {
 
 const STAGES = /** @type {const} */ (["connecting", "waking", "database", "ready"]);
 
+/** @type {Record<import("./connect.js").ConnectionState, import("./art.js").Mood>} */
+const FEELS = { connecting: "search", waking: "idle", database: "cook", ready: "happy", failed: "help" };
+
 /** The waiting screen. Only its status changes, so that typing is not interrupted. */
 function waitingScreen() {
-  /** @type {import("./connect.js").ConnectionState} */
-  let now = "connecting";
   const status = h("div", { class: "status", role: "status" });
   const stages = h("ol", { class: "steps", "aria-hidden": "true" });
   const retry = h("div");
@@ -184,19 +203,11 @@ function waitingScreen() {
   );
   /** @param {import("./connect.js").ConnectionState} state @param {string} [why] */
   const show = (state, why) => {
-    now = state;
     const at = STAGES.findIndex((s) => s === state);
     fill(
       kitchen,
       pixels(shop("South Indian", "waiting", { open: state === "ready" }), 2),
-      alive(
-        (f) =>
-          genie(now === "failed" ? "sorry" : now === "ready" ? "happy" : "think", {
-            frame: now === "failed" ? 0 : f >> 1,
-            blink: f % 19 === 0,
-          }),
-        2,
-      ),
+      mascot(FEELS[state]),
       pixels(courier({ parked: true }), 2),
     );
     fill(

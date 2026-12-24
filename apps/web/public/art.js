@@ -713,86 +713,330 @@ export function food(name) {
 
 // ---------- People ----------
 
-/** @typedef {"calm" | "think" | "work" | "happy" | "sorry"} Mood */
+/** @typedef {"idle" | "greet" | "think" | "search" | "cook" | "happy" | "confused" | "success" | "celebrate" | "help"} Mood */
 
-/** Twiggy, the genie from the tiffin box. 60 × 76. @param {Mood} [mood] @param {{ blink?: boolean, frame?: number }} [o] */
-export function genie(mood = "calm", { blink = false, frame = 0 } = {}) {
-  const s = new Sprite(60, 76);
-  const skin = R("mango");
-  const bob = frame % 2;
-  // The tiffin: three steel boxes and a clip.
-  const box = new Sprite(60, 76);
-  for (let i = 0; i < 2; i++) {
-    const y = 60 + i * 7;
-    for (let x = 0; x < 28; x++)
-      box.box(16 + x, y, 1, 7, R("steel"), 0.92 - (x / 28) * 0.75 + (x === 4 ? 0.2 : 0));
-    box.box(16, y + 6, 28, 1, R("steel"), 0.1).box(15, y, 30, 1, R("steel"), 0.95);
+/** A block seen slightly from the right and above: front, top and side. @param {Sprite} s @param {number} x @param {number} y @param {number} w @param {number} h @param {Paint} paint @param {number} [d] depth @param {number} [light] */
+function block(s, x, y, w, h, paint, d = 3, light = 0.62) {
+  for (let i = 1; i <= d; i++) {
+    s.box(x + i, y - i, w, 1, paint, light + 0.34);
+    s.box(x + w - 1 + i, y - i + 1, 1, h - 1, paint, light - 0.36);
   }
-  box.box(13, 58, 2, 16, R("steel"), 0.45).box(45, 58, 2, 16, R("steel"), 0.15);
-  box.outline();
-  // Steam that becomes a body.
-  [
-    [30, 58, 5],
-    [33, 55, 6],
-    [30, 51, 7.5],
-  ].forEach(([x = 0, y = 0, r = 0]) => s.ball(x, y - bob, r, r * 0.75, skin, { lift: 0.32 }));
-  const arm = (/** @type {number} */ side, /** @type {number} */ hx, /** @type {number} */ hy) => {
-    s.line(30 + side * 10, 41 - bob, hx, hy, skin, 5, side < 0 ? 0.62 : 0.4);
-    s.ball(hx, hy, 3.6, 3.6, skin, { lift: 0.45 });
+  s.box(x, y, w, h, paint, light + 0.08, light - 0.1);
+  // Light catches the front edges.
+  return s.box(x, y, w, 1, paint, light + 0.24).box(x, y, 1, h, paint, light + 0.18);
+}
+
+/** Drawings that were made already. There are only a few poses, and each is painted many times. @type {Map<string, Sprite>} */
+const poses = new Map();
+const W = 72;
+const H = 92;
+
+/**
+ * Twiggy, a curry-leaf genie who cooks: chef's hat, apron and a brass lamp. 72 × 92.
+ * Do not change the returned drawing, because it is shared.
+ * @param {Mood} [mood] @param {{ blink?: boolean, frame?: number, look?: number, dish?: string }} [o] `dish` is what is served in "success"
+ */
+export function genie(mood = "idle", { blink = false, frame = 0, look = 0, dish = "biryani" } = {}) {
+  const f = frame % 4;
+  const key = `${mood} ${f} ${blink} ${look} ${mood === "success" ? dish : ""}`;
+  let done = poses.get(key);
+  if (!done) poses.set(key, (done = drawGenie(mood, f, blink, look, dish)));
+  return done;
+}
+/** A dish on a steel plate, held in front of the apron. @param {string} dish */
+function plated(dish) {
+  const s = new Sprite(W, H).ball(35, 73, 21, 4, R("steel"), { lift: 0.6, gain: 0.4 }).outline();
+  return s.put(food(dish), 14, 36);
+}
+/** @param {Mood} mood @param {number} f @param {boolean} blink @param {number} look @param {string} dish */
+function drawGenie(mood, f, blink, look, dish) {
+  const all = new Sprite(W, H);
+  /** Every part has its own dark line. @param {(s: Sprite) => void} paint */
+  const part = (paint) => {
+    const s = new Sprite(W, H);
+    paint(s);
+    all.put(s.outline(), 0, 0);
   };
-  if (mood === "happy") (arm(-1, 10, 27 - bob), arm(1, 50, 27 - bob));
-  else if (mood === "think") (arm(-1, 14, 47), arm(1, 41, 37 - bob));
-  else if (mood === "work") (arm(-1, 14, 38 + bob * 3), arm(1, 46, 41 - bob * 3));
-  else if (mood === "sorry") (arm(-1, 15, 50), arm(1, 45, 50));
-  else (arm(-1, 13, 46), arm(1, 50, 32 - bob));
-  s.ball(30, 44 - bob, 12, 9.5, skin, { lift: 0.36 });
-  s.ball(30, 23 - bob, 17, 14.5, skin, { lift: 0.4 });
-  // A red neckerchief.
-  s.ball(30, 37 - bob, 11, 3.4, R("tomato"), { lift: 0.42 });
-  s.poly(
-    [
-      [27, 38 - bob],
-      [35, 38 - bob],
-      [31, 45 - bob],
-    ],
-    R("tomato"),
-    (x) => 0.62 - (x - 27) / 30,
-  );
-  // The twig on its head.
-  s.line(30, 10 - bob, 31, 4 - bob, R("wood"), 2, 0.5);
-  s.ball(25, 5 - bob, 5.4, 3, R("leaf"), { lift: 0.5 }).ball(37, 4 - bob, 5.4, 3, R("leaf"), { lift: 0.55 });
-  s.line(21, 6 - bob, 29, 5 - bob, "#1f6135").line(33, 5 - bob, 41, 4 - bob, "#1f6135");
-  s.outline();
-  const y = 22 - bob;
-  const look = mood === "think" ? [1, -2] : mood === "work" ? [0, 1] : mood === "sorry" ? [0, 1] : [0, 0];
-  for (const x of [23, 37]) {
-    if (blink || mood === "happy") {
-      s.line(x - 3, y + 1, x, y - (mood === "happy" ? 2 : 0) + 1, INK, 2).line(
-        x,
-        y - (mood === "happy" ? 2 : 0) + 1,
-        x + 3,
-        y + 1,
-        INK,
-        2,
+  const skin = R("mango");
+  const tunic = R("leaf");
+  const cloth = R("rice");
+  const gold = R("crust");
+  const glad = mood === "happy" || mood === "celebrate" || mood === "success";
+  const up = mood === "celebrate" ? ([0, 1, 2, 1][f] ?? 0) : f % 2;
+  // Searching turns the head from side to side. A confused head leans.
+  const turn = mood === "search" ? ([-2, -1, 2, 1][f] ?? 0) : mood === "confused" ? 1 : 0;
+
+  // The lamp.
+  part((s) => {
+    s.ball(56, 77, 7, 6.5, gold, { lift: 0.45 });
+    for (let y = 73; y <= 81; y++)
+      for (let x = 52; x <= 60; x++) if ((x - 56) ** 2 + (y - 77) ** 2 < 11) s.px[y * W + x] = 0;
+  });
+  part((s) => {
+    s.poly(
+      [
+        [20, 73],
+        [20, 84],
+        [10, 79],
+        [4, 72],
+        [3, 67],
+        [9, 67],
+        [12, 72],
+      ],
+      gold,
+      (x, y) => 1 - (y - 66) / 22,
+    );
+    s.ball(34, 79, 18, 7.5, gold, { lift: 0.42 });
+    block(s, 27, 86, 15, 3, gold, 2, 0.45);
+    block(s, 23, 72, 22, 3, gold, 2, 0.62);
+    s.line(22, 78, 29, 77, R("crust"), 2, 1);
+    s.box(33, 79, 4, 4, R("tomato"), 0.75, 0.45).box(33, 79, 2, 1, R("tomato"), 1);
+  });
+  // A body that comes out of the lamp in steps, like a stack of blocks.
+  part((s) => {
+    block(s, 30 + (f % 2), 68, 8, 5, tunic, 2, 0.45);
+    block(s, 27, 64 - up, 14, 5 + up, tunic, 2, 0.52);
+  });
+
+  /** @param {number} side @param {number} hx @param {number} hy @param {number} [ex] elbow @param {number} [ey] */
+  const arm = (side, hx, hy, ex = 34 + side * 19, ey = 54 - up) =>
+    part((s) => {
+      const light = side < 0 ? 0.68 : 0.42;
+      s.line(34 + side * 12, 50 - up, ex, ey, skin, 6, light).line(ex, ey, hx, hy, skin, 5, light);
+      // A rolled cream sleeve.
+      s.line(34 + side * 12, 50 - up, 34 + side * 15, 51 - up, cloth, 8, side < 0 ? 0.8 : 0.5);
+      block(s, hx - 3, hy - 3, 6, 6, skin, 2, 0.66);
+    });
+  /** A brass ladle that floats beside the genie. @param {number} x @param {number} y */
+  const ladle = (x, y) => {
+    part((s) => {
+      s.line(x, y, x + 1, y - 17, gold, 2, 0.75).ball(x - 2, y + 3, 5, 3.6, gold, { lift: 0.42 });
+    });
+    all.box(x - 5, y + 1, 7, 1, "#6d3111");
+    spark(x + 5, y - 20 + (f % 2), f % 2);
+  };
+  /** @param {number} x @param {number} y @param {number} [big] */
+  const spark = (x, y, big = 0) =>
+    all
+      .line(x - 1 - big, y, x + 1 + big, y, "#ffd564")
+      .line(x, y - 1 - big, x, y + 1 + big, "#ffd564")
+      .dot(x, y, "#ffffff");
+
+  // Arms behind the body.
+  if (mood === "idle") arm(1, 53, 60);
+  if (mood === "confused") (arm(-1, 9, 47 - up, 14, 56), arm(1, 60, 47 - up, 55, 56));
+  if (mood === "celebrate") (arm(-1, 8, 34 - up, 13, 47 - up), arm(1, 61, 34 - up, 56, 47 - up));
+  if (mood === "happy") (arm(-1, 11, 42 - up, 14, 52), arm(1, 58, 42 - up, 54, 52));
+  if (mood === "help") arm(-1, 14, 63);
+  if (mood === "greet") arm(1, 62 + ([0, 2, 0, -2][f] ?? 0), 33, 58, 47);
+
+  // Chest and apron.
+  part((s) => {
+    block(s, 23, 47 - up, 22, 18, tunic, 3, 0.62);
+    s.box(26, 47 - up, 16, 17, cloth, 0.9, 0.62).box(23, 58 - up, 22, 2, R("tomato"), 0.6);
+    s.box(29, 60 - up, 10, 4, cloth, 0.38).box(30, 61 - up, 8, 3, cloth, 0.78);
+  });
+  // The neckerchief.
+  part((s) => {
+    block(s, 24, 44 - up, 20, 4, R("tomato"), 3, 0.6);
+    s.poly(
+      [
+        [31, 47 - up],
+        [39, 47 - up],
+        [35, 54 - up],
+      ],
+      R("tomato"),
+      (x) => 0.9 - (x - 30) / 14,
+    );
+  });
+
+  // The head, with ears like two curry leaves.
+  const hx = 18 + turn;
+  const top = 23 - up;
+  for (const side of [-1, 1])
+    part((s) => {
+      const x = side < 0 ? hx : hx + 34;
+      const tip = mood === "help" ? 6 : mood === "confused" && side > 0 ? 4 : -4;
+      s.poly(
+        [
+          [x, top + 8],
+          [x + side * 5, top + 7 + tip / 2],
+          [x + side * 11, top + 10 + tip],
+          [x + side * 6, top + 15 + tip / 3],
+          [x, top + 15],
+        ],
+        tunic,
+        (px, y) => 1 - (y - top - 4) / 18,
       );
-    } else {
-      s.ball(x, y, 4, 5, "#ffffff").ball(x + (look[0] ?? 0), y + (look[1] ?? 0), 2.6, 3.4, INK);
-      s.box(x - 1 + (look[0] ?? 0), y - 2 + (look[1] ?? 0), 2, 2, "#ffffff");
+      s.line(x, top + 12, x + side * 8, top + 11 + tip * 0.8, tunic, 1, 0.12);
+    });
+  part((s) => {
+    block(s, hx, top, 32, 22, skin, 4, 0.66);
+    // Soft corners.
+    for (const [x = 0, y = 0] of [
+      [hx, top + 21],
+      [hx + 31, top + 21],
+      [hx, top],
+      [hx + 35, top + 17],
+    ])
+      s.px[y * W + x] = 0;
+  });
+  face();
+
+  // The hat: a band and three puffs, with the sprout of Twiggy's sign.
+  const hy = top - 2;
+  const lean = mood === "confused" ? 2 : mood === "help" ? -2 : 0;
+  part((s) => {
+    s.line(hx + 19 + lean, hy - 12, hx + 20 + lean, hy - 16, R("wood"), 2, 0.6);
+    s.ball(hx + 14 + lean, hy - 15, 5, 2.6, tunic, { lift: 0.6 }).ball(
+      hx + 25 + lean,
+      hy - 16,
+      5,
+      2.6,
+      tunic,
+      { lift: 0.62 },
+    );
+  });
+  part((s) => {
+    block(s, hx + 1 + lean, hy - 9, 14, 7, cloth, 3, 0.66);
+    block(s, hx + 20 + lean, hy - 9, 13, 7, cloth, 3, 0.56);
+    block(s, hx + 9 + lean, hy - 11, 16, 9, cloth, 3, 0.68);
+    s.box(hx + 13 + lean, hy - 8, 1, 5, cloth, 0.3).box(hx + 20 + lean, hy - 8, 1, 5, cloth, 0.3);
+    block(s, hx + 4, hy - 3, 25, 6, cloth, 4, 0.72);
+    s.box(hx + 4, hy + 1, 25, 2, R("tomato"), 0.6);
+  });
+
+  // Arms and things in front.
+  if (mood === "idle") {
+    arm(-1, 13, 58);
+    ladle(64, 45 - (f % 2) * 2);
+  } else if (mood === "greet") arm(-1, 14, 60);
+  else if (mood === "think") {
+    arm(-1, 14, 60);
+    arm(1, 45, 46 - up, 56, 56);
+    for (let i = 0; i <= Math.min(f, 2); i++)
+      part((s) => s.box(56 + i * 5, 22 - i * 6, 2 + i, 2 + i, "#fffaea"));
+  } else if (mood === "search") {
+    arm(-1, 14, 60);
+    arm(1, 50 + turn, 44 - up, 58, 54);
+    part((s) => {
+      s.line(50 + turn, 42 - up, 47 + turn, 38 - up, R("wood"), 3, 0.5);
+      s.ball(42 + turn, 32 - up, 8.5, 8.5, gold, { lift: 0.6 });
+    });
+    all
+      .ball(42 + turn, 32 - up, 6.4, 6.4, "#e8f8fb")
+      .ball(42 + turn, 33 - up, 3.6, 4.6, INK)
+      .box(39 + turn, 28 - up, 3, 3, "#ffffff");
+  } else if (mood === "cook") {
+    const toss = [0, 9, 13, 7][f] ?? 0;
+    arm(-1, 15, 58, 13, 55);
+    arm(1, 50, 58, 57, 56);
+    const pan = 60 - (f === 1 ? 2 : 0);
+    part((s) => {
+      s.ball(34, pan, 14, 7, R("night"), { from: 0.42, lift: 0.5 }).box(47, pan, 9, 2, R("night"), 0.5);
+      s.box(20, pan - 1, 28, 2, R("night"), 0.85);
+    });
+    [
+      [27, 0, "tomato"],
+      [33, 3, "leaf"],
+      [38, 1, "mango"],
+      [31, -3, "cream"],
+    ].forEach(([x, y, c]) =>
+      part((s) => block(s, Number(x), pan - 5 - toss - Number(y), 3, 3, R(String(c)), 1, 0.62)),
+    );
+    for (const x of [28, 34, 40])
+      all.ball(x, pan + 9, 2.4, 2 + ((x + f) % 3), ["#ea5638", "#ffb52a", "#ffe9a6"], { lift: 0.5 });
+  } else if (mood === "success") {
+    all.put(plated(dish), 0, 0);
+    arm(-1, 16, 70, 11, 60);
+    arm(1, 54, 70, 59, 60);
+    spark(6, 40, f % 2);
+    spark(66, 34, (f + 1) % 2);
+  } else if (mood === "help") {
+    arm(1, 58, 52, 56, 56);
+    part((s) => {
+      s.box(59, 34, 2, 18, R("wood"), 0.6);
+      block(s, 52, 20, 15, 15, R("tomato"), 2, 0.55);
+    });
+    all.box(58, 23, 3, 6, "#ffffff").box(58, 31, 3, 2, "#ffffff");
+  }
+  if (mood === "confused") {
+    const y = 6 + (f % 2);
+    part((s) => {
+      s.box(58, y, 7, 2, "#ffb52a")
+        .box(64, y + 2, 2, 4, "#ffb52a")
+        .box(61, y + 6, 3, 2, "#ffb52a")
+        .box(60, y + 7, 2, 3, "#ffb52a")
+        .box(60, y + 12, 2, 2, "#ffb52a");
+    });
+  }
+  if (mood === "happy") (spark(6, 30, f % 2), spark(65, 26, (f + 1) % 2));
+  if (mood === "celebrate") {
+    const rnd = dice("confetti");
+    for (let i = 0; i < 16; i++) {
+      const x = 2 + rnd() * 66;
+      const y = (rnd() * 60 + f * 9) % 60;
+      if (x < 14 || x > 55 || y < 4)
+        all.box(x, y, 2, 2, ["#ea5638", "#ffb52a", "#8dcc5c", "#86cbea"][i % 4] ?? INK);
     }
   }
-  if (mood === "sorry") s.line(18, y - 6, 23, y - 8, INK, 1).line(37, y - 8, 42, y - 6, INK, 1);
-  s.box(16, y + 6, 4, 2, "#ee7a50").box(40, y + 6, 4, 2, "#ee7a50");
-  if (mood === "happy") s.ball(30, y + 7, 5, 4, "#7a1a20", { from: 0.35 }).box(28, y + 9, 4, 1, "#fb8a62");
-  else if (mood === "sorry") s.line(27, y + 9, 30, y + 7, INK).line(30, y + 7, 33, y + 9, INK);
-  else if (mood === "think") s.box(29, y + 7, 3, 2, INK);
-  else
-    s.line(26, y + 6, 28, y + 8, INK)
-      .line(28, y + 8, 32, y + 8, INK)
-      .line(32, y + 8, 34, y + 6, INK);
-  return new Sprite(60, 76).put(s, 0, 0).put(box, 0, 0);
+  return all;
+
+  function face() {
+    const y = top + 6;
+    const [l, r] = [hx + 6, hx + 19];
+    const dy = mood === "think" ? -2 : mood === "cook" ? 1 : 0;
+    const dx = mood === "think" ? 1 : look;
+    for (const x of [l, r]) {
+      if (glad || (blink && mood !== "search")) {
+        const rise = glad ? 2 : 0;
+        all
+          .box(x, y + 4, 2, 2, INK)
+          .box(x + 2, y + 4 - rise, 3, 2, INK)
+          .box(x + 5, y + 4, 2, 2, INK);
+      } else {
+        const small = mood === "confused" && x === l ? 2 : 0;
+        all.box(x, y + 1 + small, 7, 7 - small, "#ffffff").box(x + 1, y + small, 5, 9 - small, "#ffffff");
+        all
+          .box(x + 1 + dx, y + 2 + dy + small, 5, 6 - small, INK)
+          .box(x + 2 + dx, y + 1 + dy + small, 3, 8 - small, INK);
+        all.box(x + 2 + dx, y + 2 + dy + small, 2, 2, "#ffffff").dot(x + 4 + dx, y + 6 + dy, "#8f5128");
+      }
+    }
+    if (mood === "help")
+      all.line(l, y - 2, l + 6, y - 4, "#5c2a12", 2).line(r, y - 4, r + 6, y - 2, "#5c2a12", 2);
+    if (mood === "confused")
+      all.line(r, y - 4, r + 6, y - 5, "#5c2a12", 2).line(l, y, l + 6, y, "#5c2a12", 2);
+    if (mood === "think") all.line(r, y - 4, r + 6, y - 4, "#5c2a12", 2);
+    all.box(hx + 2, y + 10, 5, 2, "#ea5638").box(hx + 25, y + 10, 5, 2, "#ea5638");
+    const m = hx + 12;
+    if (glad)
+      all
+        .box(m, y + 9, 8, 2, "#7a1a20")
+        .box(m + 1, y + 11, 6, 2, "#7a1a20")
+        .box(m + 2, y + 12, 4, 2, "#fb8a62")
+        .box(m + 2, y + 9, 4, 1, "#ffffff");
+    else if (mood === "help")
+      all
+        .box(m + 1, y + 11, 6, 1, INK)
+        .dot(m, y + 12, INK)
+        .dot(m + 7, y + 12, INK);
+    else if (mood === "confused")
+      all
+        .box(m, y + 11, 3, 1, INK)
+        .box(m + 3, y + 10, 3, 1, INK)
+        .box(m + 6, y + 11, 2, 1, INK);
+    else if (mood === "think") all.box(m + 3, y + 10, 3, 3, INK);
+    else
+      all
+        .box(m + 1, y + 11, 6, 1, INK)
+        .dot(m, y + 10, INK)
+        .dot(m + 7, y + 10, INK)
+        .box(m + 3, y + 12, 3, 1, "#cf3428");
+  }
 }
-/** Only the head, for the chat. 40 × 40. @param {Mood} [mood] @param {{ blink?: boolean, frame?: number }} [o] */
-export const genieHead = (mood, o) => genie(mood, o).cut(10, 0, 40, 40);
+/** Only the head with its hat, for the chat and the logo. 44 × 46. @param {Mood} [mood] @param {Parameters<typeof genie>[1]} [o] */
+export const genieHead = (mood, o) => genie(mood, o).cut(13, 0, 44, 46);
 
 /** A rider on a green scooter with a food box, facing right. 60 × 48. @param {{ frame?: number, parked?: boolean }} [o] */
 export function courier({ frame = 0, parked = false } = {}) {
@@ -1167,7 +1411,7 @@ export function steam(frame) {
   }
   return s;
 }
-/** Small signs, 16 × 16. @param {"cart" | "chat" | "shops" | "orders" | "star" | "clock" | "chilli" | "check" | "bang" | "search" | "pin" | "leaf"} name */
+/** Small signs, 16 × 16. @param {"cart" | "chat" | "shops" | "orders" | "star" | "clock" | "chilli" | "check" | "bang" | "search" | "pin" | "leaf" | "home" | "sound" | "mute"} name */
 export function sign(name) {
   const s = new Sprite(18, 18);
   if (name === "cart")
@@ -1239,7 +1483,35 @@ export function sign(name) {
         () => 0.4,
       )
       .ball(9, 7, 2, 2, "#fff3da");
-  else if (name === "leaf") s.ball(9, 9, 7, 5, R("leaf"), { lift: 0.5 }).line(4, 13, 13, 5, "#d0ec92");
+  else if (name === "home")
+    s.box(4, 8, 11, 8, R("cream"), 0.8, 0.6)
+      .box(8, 11, 4, 5, R("leaf"), 0.5)
+      .poly(
+        [
+          [1, 9],
+          [9.5, 1],
+          [18, 9],
+        ],
+        R("tomato"),
+        (x) => 0.85 - x / 30,
+      );
+  else if (name === "sound" || name === "mute") {
+    s.box(1, 7, 4, 5, R("mango"), 0.6).poly(
+      [
+        [4, 7],
+        [9, 3],
+        [9, 16],
+        [4, 12],
+      ],
+      R("mango"),
+      (x, y) => 0.95 - y / 26,
+    );
+    s.outline();
+    if (name === "sound")
+      s.box(12, 7, 1, 5, INK).box(14, 5, 1, 2, INK).box(15, 7, 1, 5, INK).box(14, 12, 1, 2, INK);
+    else s.line(12, 7, 16, 11, "#cf3428", 2).line(16, 7, 12, 11, "#cf3428", 2);
+    return s;
+  } else if (name === "leaf") s.ball(9, 9, 7, 5, R("leaf"), { lift: 0.5 }).line(4, 13, 13, 5, "#d0ec92");
   return name === "check" || name === "bang" ? s : s.outline();
 }
 export { CUISINES };
