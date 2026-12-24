@@ -36,11 +36,14 @@ The same server sends the web app at `/`.
 
 ## Genie
 
-| Method and path                              | Input  | Success                                                                                   |
-| -------------------------------------------- | ------ | ----------------------------------------------------------------------------------------- |
-| `POST /api/genie/conversations`              |        | 201, `conversation_id`                                                                    |
-| `GET /api/genie/conversations/:id`           |        | 200, turns with their tool calls, `awaiting_confirmation` and `awaiting_cart_replacement` |
-| `POST /api/genie/conversations/:id/messages` | `text` | 200, server-sent events; see [GENIE.md](GENIE.md#events)                                  |
+| Method and path                              | Input                               | Success                                                                                   |
+| -------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
+| `POST /api/genie/conversations`              |                                     | 201, `conversation_id`                                                                    |
+| `GET /api/genie/conversations/:id`           |                                     | 200, turns with their tool calls, `awaiting_confirmation` and `awaiting_cart_replacement` |
+| `POST /api/genie/conversations/:id/messages` | `text`                              | 200, server-sent events; see [GENIE.md](GENIE.md#events)                                  |
+| `POST /api/voice/listen`                     | `tongue`                            | 200, a one-time WebSocket address for one recording                                       |
+| `POST /api/voice/transcribe?tongue=`         | 16-bit samples, 16 kHz, one channel | 200, `text`                                                                               |
+| `POST /api/voice/speak`                      | `text`                              | 200, a stream of 16-bit samples, 24 kHz, one channel                                      |
 
 ## Errors
 

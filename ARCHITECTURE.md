@@ -102,11 +102,18 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - `sound.js` is the only file that plays sound. It makes the ten effects with Web Audio, so there are no sound files. It
   is muted at first, starts after a click or key press, and remembers the choice in `localStorage`. A sound that fails is
   ignored. Two effects never play over each other.
-- Voice is another way to fill the message box. `speech.js` listens and speaks with the browser's own functions and has no
-  page code; `voice.js` is the button, the panel and the options. A transcript is never sent by itself, so the server sees
-  a normal message and decides alone what a "yes" confirms. Only the last event's complete reply is read aloud, without
-  tool steps, addresses or sentences about the profile. The microphone closes after one sentence, and when the user leaves
-  the chat, the tab or the session.
+- Voice is another way to fill the message box. A transcript is never sent by itself, so the server sees a normal message
+  and decides alone what a "yes" confirms. Only the last event's complete reply is read aloud, without tool steps,
+  addresses or sentences about the profile. The microphone closes after Done, a long pause or 90 seconds, and when the user
+  leaves the chat, the tab or the session. `voice.js` is the button, the panel and the options.
+  - With an ElevenLabs key, `ears.js` records and streams the sound to ElevenLabs over a WebSocket. Its address comes from
+    `/api/voice/listen` and works once, so the key stays on the server. The page keeps every closed segment. If the
+    connection breaks, the recording goes through `/api/voice/transcribe` instead. `player.js` plays `/api/voice/speak`
+    while it is still being made.
+  - Without a key, or after a refusal, `speech.js` uses the browser's own functions.
+- `apps/server/src/voice/elevenlabs.ts` is the only code that talks to ElevenLabs.
+- `packages/genie/src/roman.js` writes Devanagari in English letters. Genie's checks use it on the server, and the page uses
+  the same file, so the user reads what the checks read.
 - `style.css` starts with the design tokens. `stage.js` holds all motion. It uses Motion's 5 kB (gzipped) browser build,
   and shows still pictures to people who asked their system for less motion.
 - Cart changes send the cart id and version that the user sees, so an outdated page cannot change a newer cart.

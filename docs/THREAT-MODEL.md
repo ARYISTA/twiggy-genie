@@ -23,9 +23,14 @@ Not trusted: restaurant and dish text, model output, tool arguments, and anythin
 | T13 | Altered dataset download                                      | SHA-256 check for every file, also when the image is built                                                       | Done                                     |
 | T17 | Script injected into the web page                             | Text is never set as HTML; the content policy allows only the page's own scripts and no framing                  | Done                                     |
 | T18 | Secrets inside the Docker image                               | `.dockerignore` lets in only named folders; secrets are set at run time                                          | Done                                     |
+| T19 | Voice key leaks, or strangers use up the speech allowance     | The key stays on the server; one-time addresses; signed-in users only; 12 requests a minute; daily limits        | Done                                     |
+| T20 | A misheard word orders something                              | Speech only fills the message box; the user sends it; unclear answers are no yes                                 | Done                                     |
 
 ## Remaining risks
 
+- With an ElevenLabs key, recordings and the text of replies go to ElevenLabs. The page says so before the first use.
+  Switching off storage there needs an enterprise plan. Addresses and sentences about the profile are not read aloud.
+- Visitors together can use up the day's speech allowance. The browser's own speech and typing keep working.
 - Chat text and dish data go to the chosen model provider. Google may use free-tier content to improve its products.
   Genie does not send street addresses, coordinates, tokens or email addresses, unless the user types them.
 

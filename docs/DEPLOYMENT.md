@@ -5,14 +5,16 @@ free plans. Nothing else is needed: the API, the MCP server, Genie and the web p
 
 ## Settings
 
-| Variable           | Value                                                                            | Secret |
-| ------------------ | -------------------------------------------------------------------------------- | ------ |
-| `DATABASE_URL`     | Neon's **direct** connection string (the host without `-pooler`), with `sslmode` | Yes    |
-| `NVIDIA_API_KEY`   | Key from [build.nvidia.com](https://build.nvidia.com)                            | Yes    |
-| `LLM_PROVIDER`     | `nvidia`                                                                         |        |
-| `ALLOWED_HOSTS`    | The public host name only, such as `twiggy-genie.onrender.com`                   |        |
-| `CLIENT_IP_HEADER` | `cf-connecting-ip` on Render. Leave it empty where no proxy sets the header      |        |
-| `SERVICE_TIME`     | `19:00`; see [A3](ASSUMPTIONS.md)                                                |        |
+| Variable              | Value                                                                            | Secret |
+| --------------------- | -------------------------------------------------------------------------------- | ------ |
+| `DATABASE_URL`        | Neon's **direct** connection string (the host without `-pooler`), with `sslmode` | Yes    |
+| `NVIDIA_API_KEY`      | Key from [build.nvidia.com](https://build.nvidia.com)                            | Yes    |
+| `LLM_PROVIDER`        | `nvidia`                                                                         |        |
+| `ALLOWED_HOSTS`       | The public host name only, such as `twiggy-genie.onrender.com`                   |        |
+| `CLIENT_IP_HEADER`    | `cf-connecting-ip` on Render. Leave it empty where no proxy sets the header      |        |
+| `SERVICE_TIME`        | `19:00`; see [A3](ASSUMPTIONS.md)                                                |        |
+| `ELEVENLABS_API_KEY`  | Optional, for speech in every browser                                            | Yes    |
+| `ELEVENLABS_VOICE_ID` | Optional, Twiggy's voice; `npm run voice:check` lists them                       |        |
 
 The image sets `HOST=0.0.0.0` and `DATASET_DIR`, and Render sets `PORT`. [`.env.example`](../.env.example) lists the
 optional settings. The server refuses to start with a setting that is wrong, and says which one.

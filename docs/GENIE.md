@@ -146,8 +146,10 @@ Add a provider by writing one adapter for `LlmProvider` in `packages/genie/src/l
 ## Limits of this version
 
 - Consent phrases are a fixed list. An unusual yes leads to a new preview, never to an order.
-- Claims are found with patterns for English and some Hinglish. Unusual wording, or Hindi script, can slip through. So can
+- Claims are found with patterns for English, and for some Hinglish and Hindi. Unusual wording can slip through. So can
   a wrong detail, such as a wrong quantity in a sentence about a dish that was really added. The trace, the preview and
   the allergen note come from code.
+- Corrections and notes that code adds, such as the allergen note, are in English in every language.
+- How well the model writes Hindi and Hinglish was not measured: the evaluation is in English, with one Hinglish case.
 - The reply appears at once and not word by word, because it is checked first.
 - Request limits are counted in memory, so they start again when the server restarts.

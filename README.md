@@ -52,10 +52,20 @@ After an update, run `npm run db:migrate` before `npm start`.
 | **Menu**                                                                         | **Tracking**                                                                        |
 | ![A menu with prices, allergens and quantity buttons](docs/screenshots/menu.png) | ![The courier moves when the order's status changes](docs/screenshots/tracking.png) |
 
-**Voice.** The microphone button, on the home page and in the chat, turns speech into text in the message box. You check it and press Send, so speech alone
-never orders anything. "Read aloud" is off until you turn it on. Both need a browser with speech support; tested in Google Chrome.
-Brave shows the microphone button but its speech service does not answer, so use Chrome there.
-The browser may send the sound to its own online service. Limits are in [the assumptions](docs/ASSUMPTIONS.md).
+**Voice.** Speak English, Hindi or Hinglish, for up to 90 seconds. The words appear in the message box, where you check them
+and press Send, so speech alone never orders anything. "Read aloud" is off until you turn it on. Genie answers in the
+language you use.
+
+Without any setup, voice uses the browser's own speech: use Google Chrome, because Brave's does not answer and Firefox's is
+untested. An ElevenLabs key adds speech for Chrome, Brave, Edge and Firefox, and a voice for Twiggy. So far this was tested
+only against a stand-in for ElevenLabs, not the real service:
+
+1. Create a key at [elevenlabs.io](https://elevenlabs.io/app/settings/api-keys) and put it in `.env` as `ELEVENLABS_API_KEY`.
+2. Run `npm run voice:check`, and copy the id of a voice to `ELEVENLABS_VOICE_ID`.
+3. Restart the server.
+
+The free plan has a small monthly allowance, and this server has its own daily limits. When either is used up, the
+browser's own speech takes over. Limits are in [the assumptions](docs/ASSUMPTIONS.md).
 
 It works the same on a phone:
 
