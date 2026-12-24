@@ -1686,7 +1686,8 @@ button.switch {
 }
 .voice-options select {
   width: auto;
-  max-width: min(100%, 17rem);
+  /* Not in percent: a long voice name would then widen the whole page on a phone. */
+  max-width: 17rem;
   min-height: 40px;
   padding-block: 0;
   font-size: inherit;
