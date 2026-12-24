@@ -92,6 +92,13 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - Every picture is drawn in code by `art.js`: food, shops, Genie and the courier. There are no image files to license.
 - The order picture follows the status from the server. The courier moves only when the status changes, and its place on
   the street stands for that status. It is not a map position.
+- `#/` is the home page, also for signed-in users. It has its own container beside the app, which stays in place behind
+  it, so a running answer or an order is not disturbed. `header.js` holds the logo link and the sound control.
+- `mascot.js` shows Twiggy in one of ten poses, which `art.js` draws once and keeps. The pose follows real events, such as
+  the tool that Genie is calling. Celebrations start only after the server has confirmed the order or the new status.
+- `sound.js` is the only file that plays sound. It makes the ten effects with Web Audio, so there are no sound files. It
+  is muted at first, starts after a click or key press, and remembers the choice in `localStorage`. A sound that fails is
+  ignored. Two effects never play over each other.
 - `style.css` starts with the design tokens. `stage.js` holds all motion. It uses Motion's 5 kB (gzipped) browser build,
   and shows still pictures to people who asked their system for less motion.
 - Cart changes send the cart id and version that the user sees, so an outdated page cannot change a newer cart.

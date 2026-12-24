@@ -54,6 +54,13 @@ It works the same on a phone:
 
 ![Landing, chat, menu and order tracking on a phone](docs/screenshots/mobile.png)
 
+Twiggy, the genie chef, shows what is happening: searching, cooking, confused, or holding your dish. The logo leads home
+from every page. Sound effects are off until you turn them on with the speaker button.
+
+![Ten poses of Twiggy: idle, greeting, thinking, searching, cooking, happy, confused, success, celebrating, help](docs/screenshots/mascot.png)
+
+![Twiggy celebrates the first order after the server has confirmed it](docs/screenshots/first-order.png)
+
 See [docs/API.md](docs/API.md) for the endpoints and a complete order from the command line.
 
 ## Get a test token
