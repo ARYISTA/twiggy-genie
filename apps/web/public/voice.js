@@ -457,9 +457,7 @@ export function voiceOptions() {
       onclick: () => {
         const on = !settings.get().aloud;
         settings.set({ aloud: on });
-        if (on) say("I will read my replies aloud.");
-        else stopSpeaking();
-        show();
+        changed();
       },
     },
     h("span", null, "Read aloud", h("span", { class: "unseen" }, " Genie's replies")),
@@ -469,15 +467,19 @@ export function voiceOptions() {
     "aria-label": "Voice",
     onchange: () => {
       settings.set({ voice: choice.value });
-      say("This is how I sound.");
-      show();
+      changed();
     },
   });
-  const hint = h("small", { class: "hint" });
-  const say = (/** @type {string} */ text) => {
-    listener.cancel();
-    player.unlock();
-    void speak(text);
+  const hint = h("small", { class: "hint", role: "status" });
+  /**
+   * Plays no sample. If Twiggy's voice did not answer, the browser's would play instead and pass for Twiggy's.
+   * The text says which voice comes with the next reply.
+   */
+  const changed = () => {
+    stopSpeaking();
+    // This click is also the browser's permission to play that reply.
+    if (settings.get().aloud) player.unlock();
+    show();
   };
   function show() {
     const now = settings.get();
@@ -505,10 +507,12 @@ export function voiceOptions() {
     hint.textContent = !now.aloud
       ? ""
       : twiggy && !choice.value
-        ? "ElevenLabs, an online service, makes this voice from the reply's text."
+        ? "Twiggy's natural-sounding voice reads Genie's next reply. There is no preview. ElevenLabs, an online service, makes it from the reply's text."
         : !used
           ? "This device offers no voice yet, so replies may stay silent."
           : [
+              voiceDown && !choice.value && "Twiggy's own voice is not available now.",
+              "Your browser's voice reads Genie's next reply. There is no preview.",
               !/^(en|hi).IN$/i.test(used.lang) &&
                 "No Indian voice is in use, so Hindi words may sound wrong.",
               !used.localService && "This voice sends the reply's text to your browser's online service.",
