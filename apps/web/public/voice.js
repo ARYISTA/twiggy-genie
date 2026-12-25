@@ -1,4 +1,4 @@
-// Voice in the chat and on the home page: the microphone, what Genie hears, and the choice to have replies read aloud.
+// Voice in the chat: the microphone, what Genie hears, and the choice to have replies read aloud.
 // Speech only fills the message box. The user reads it and presses Send, and from there it is a message like any other.
 import { talkingHead, wear } from "./chat.js";
 import { canRecord, createLiveListener, openMicrophone, reasonOf } from "./ears.js";
@@ -20,17 +20,8 @@ import { $, dialog, fill, h, toast } from "./ui.js";
 const browser = /** @type {any} */ (window);
 const settings = createVoiceSettings(() => window.localStorage);
 
-/** What the message box held before the last transcript, and what to say about that transcript. @type {{ box: any, before: string, note: string } | null} */
+/** What the message box held before the last transcript, and what to say about that transcript. @type {{ before: string, note: string } | null} */
 let ready = null;
-/** The home page has its own message box. For a logged-in user the chat waits behind it. */
-const atHome = () => !$("home").hidden;
-/** The message box that is on the screen, with its microphone and its panel. */
-const place = () => {
-  const id = atHome() ? "home-" : "";
-  return { box: $(`${id}text`), mic: $(`${id}mic`), panel: $(`${id}voice`) };
-};
-/** The transcript that still waits in the box on the screen. */
-const waiting = () => (ready && ready.box === place().box ? ready : null);
 /** The message that Genie is answering was spoken. */
 let spoken = false;
 /** @type {string} */
@@ -69,7 +60,7 @@ const live = createLiveListener({
 });
 /** Only for signed-in users, because the service has a daily limit. */
 const useService = () => Boolean(app.options?.voice?.listen && app.profile && live.supported && !serviceDown);
-const canListen = () => own.supported || useService();
+export const canListen = () => own.supported || useService();
 /** The one that is listening, or did so last. @type {typeof own | typeof live} */
 let listener = own;
 
@@ -155,9 +146,6 @@ function explain(problem) {
       title,
       `${more} ${own.supported ? "Press the microphone again to use your browser's own, or type." : "Please type your message."}`,
     ];
-  // Without its own service, a browser can still use the server's, but only for signed-in users.
-  if (problem === "network" && app.options?.voice?.listen && !app.profile)
-    return [title, "This browser has none of its own. Log in or press Try it now, then speak in the chat."];
   return [title, more];
 }
 
@@ -169,8 +157,8 @@ function state() {
   if (phase === "transcribing") return "TRANSCRIBING";
   if (problem) return "ERROR";
   if (isSpeaking()) return "SPEAKING";
-  if (app.busy && !atHome()) return spoken ? "PROCESSING" : "IDLE";
-  return waiting() ? "READY_TO_SEND" : "IDLE";
+  if (app.busy) return spoken ? "PROCESSING" : "IDLE";
+  return ready ? "READY_TO_SEND" : "IDLE";
 }
 
 // ---------- From speech to the message box ----------
@@ -179,38 +167,36 @@ function state() {
 const inOneScript = (text) => (settings.get().tongue === "hinglish" ? readable(text) : text);
 /** @param {string} text @param {{ unsure: boolean }} about */
 function heard(text, { unsure }) {
-  const { box } = place();
+  const box = $("text");
   if (!box) return;
   const before = box.value;
   const whole = [before.trim(), inOneScript(text)].filter(Boolean).join(" ");
   box.value = whole.slice(0, box.maxLength);
-  // The home page hands its words over when they are sent. Until then the chat keeps its own.
-  if (!atHome()) keepDraft(box.value);
+  keepDraft(box.value);
   ready = {
-    box,
     before,
     note:
       whole.length > box.maxLength
         ? "That was too long for one message, so the end is missing. Please shorten it."
         : unsure
           ? "I am not sure that I heard this right. Please read it carefully."
-          : `Read it, change it if you like, then press ${atHome() ? "Ask Genie" : "Send"}.`,
+          : "Read it, change it if you like, then press Send.",
   };
   render();
   // On a phone this would open the keyboard over the text.
   if (matchMedia("(pointer: fine)").matches) box.focus();
 }
 function takeBack() {
-  const { box } = place();
-  box.value = waiting()?.before ?? "";
-  if (!atHome()) keepDraft(box.value);
+  const box = $("text");
+  box.value = ready?.before ?? "";
+  keepDraft(box.value);
   ready = null;
   render();
   box.focus();
 }
 /** The user changed the text by hand. */
 export function edited() {
-  if (waiting() && !place().box.value.trim()) ready = null;
+  if (ready && !$("text").value.trim()) ready = null;
   render();
 }
 
@@ -273,7 +259,7 @@ function pressMicrophone() {
 export function sending() {
   // The click that sends is also the browser's permission to play the answer.
   if (settings.get().aloud) player.unlock();
-  spoken = waiting() !== null;
+  spoken = ready !== null;
   ready = null;
   listener.cancel();
   listener.dismiss();
@@ -302,7 +288,7 @@ export function readAloud(reply, key) {
     key === lastRead ||
     listener.state.phase !== "idle" ||
     document.hidden ||
-    atHome() ||
+    !$("home").hidden ||
     $("page-genie").hidden
   )
     return;
@@ -316,28 +302,29 @@ export function readAloud(reply, key) {
 // ---------- What is shown ----------
 
 /** Beside the message box. Nothing when this browser cannot listen. */
-export const microphone = (id = "mic") =>
+export const microphone = () =>
   canListen() &&
   h("button", {
     type: "button",
-    id,
+    id: "mic",
     // Its click must not be the first thing the microphone hears.
     "data-quiet": true,
     onclick: pressMicrophone,
   });
 
-export const voicePanel = (id = "voice") => h("section", { id, "aria-label": "Voice", hidden: true });
+export const voicePanel = () => h("section", { id: "voice", "aria-label": "Voice", hidden: true });
 
-/** The panel's parts stay, so a button keeps the focus and the words are not read out again and again. @type {{ box: any, name: string, words: any } | null} */
+/** The panel's parts stay, so a button keeps the focus and the words are not read out again and again. @type {{ name: string, words: any } | null} */
 let drawn = null;
 export function render() {
   const now = state();
-  const { box: text, mic, panel: box } = place();
+  const mic = $("mic");
+  const box = $("voice");
   const { interim, hearing, problem } = listener.state;
   if (mic) {
     const on = now === "LISTENING";
     const blocked = permission === "denied";
-    mic.disabled = (app.busy && !atHome()) || !app.options?.genie;
+    mic.disabled = app.busy || !app.options?.genie;
     mic.setAttribute("aria-pressed", String(on));
     const label = on
       ? "Stop listening"
@@ -354,8 +341,8 @@ export function render() {
   box.dataset.voice = now;
   box.classList.toggle("hearing", hearing);
   box.hidden = now === "IDLE";
-  const name = `${now} ${problem} ${waiting()?.note} ${permission}`;
-  if (!drawn || drawn.box !== box || drawn.name !== name || !box.childElementCount) {
+  const name = `${now} ${problem} ${ready?.note} ${permission}`;
+  if (drawn?.name !== name || !box.childElementCount) {
     const held = box.contains(document.activeElement);
     const button = (/** @type {string} */ text, /** @type {() => void} */ onclick, cls = "") =>
       h("button", { type: "button", class: cls, "data-quiet": true, onclick }, text);
@@ -372,7 +359,7 @@ export function render() {
           : now === "TRANSCRIBING"
             ? ["Writing it down", "The microphone is closing.", cancel]
             : now === "READY_TO_SEND"
-              ? ["Is this right?", waiting()?.note ?? "", button("Remove", takeBack)]
+              ? ["Is this right?", ready?.note ?? "", button("Remove", takeBack)]
               : now === "PROCESSING"
                 ? ["Genie is working", ""]
                 : now === "SPEAKING"
@@ -394,8 +381,8 @@ export function render() {
       ["LISTENING", "SPEAKING"].includes(now) && wave,
       buttons.length > 0 && h("div", { class: "actions" }, buttons),
     );
-    drawn = { box, name, words };
-    if (held) (box.querySelector("button") ?? text)?.focus();
+    drawn = { name, words };
+    if (held) (box.querySelector("button") ?? $("text"))?.focus();
   }
   const heardSoFar = now === "LISTENING" || now === "TRANSCRIBING" ? inOneScript(interim) : "";
   if (drawn.words.textContent !== heardSoFar) {
@@ -405,31 +392,22 @@ export function render() {
   }
 }
 
-/** An example in the way the user speaks. @type {Record<string, Record<import("./speech.js").Tongue, string>>} */
+/** An example in the way the user speaks. @type {Record<import("./speech.js").Tongue, string>} */
 const EXAMPLES = {
-  text: {
-    english: "What are you craving?",
-    hinglish: "Ek masala dosa add kar do",
-    hindi: "एक मसाला डोसा ऐड कर दो",
-  },
-  "home-text": {
-    english: "Dosa under ₹300, no peanuts",
-    hinglish: "₹300 ke andar dosa, no peanuts",
-    hindi: "₹300 के अंदर डोसा",
-  },
+  english: "What are you craving?",
+  hinglish: "Ek masala dosa add kar do",
+  hindi: "एक मसाला डोसा ऐड कर दो",
 };
-/** Shows the chosen language in the chat and on the home page. */
-export function showTongue() {
+/** Shows the chosen language. */
+function showTongue() {
   const { tongue } = settings.get();
   for (const b of document.querySelectorAll("[data-tongue]"))
     b.setAttribute("aria-pressed", String(/** @type {HTMLElement} */ (b).dataset.tongue === tongue));
-  for (const [id, example] of Object.entries(EXAMPLES)) {
-    const box = $(id);
-    if (box) box.placeholder = example[canListen() ? tongue : "english"];
-  }
+  const box = $("text");
+  if (box) box.placeholder = EXAMPLES[canListen() ? tongue : "english"];
 }
 /** English, Hinglish or Hindi. Nothing when this browser cannot listen. */
-export function tongues() {
+function tongues() {
   if (!canListen()) return false;
   const buttons = /** @type {const} */ ([
     ["english", "English"],

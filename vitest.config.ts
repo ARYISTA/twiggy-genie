@@ -5,5 +5,5 @@ const project = (name: string) => ({
 });
 
 export default defineConfig({
-  test: { projects: ["unit", "integration", "security", "compatibility"].map(project) },
+  test: { projects: ["unit", "integration", "security", "compatibility", "browser"].map(project) },
 });

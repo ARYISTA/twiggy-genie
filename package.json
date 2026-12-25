@@ -32,7 +32,8 @@
     "test:unit": "node scripts/test.ts --project unit",
     "test:security": "node scripts/test.ts --project security",
     "test:compat": "node scripts/test.ts --project compatibility",
-    "test:integration": "node scripts/test.ts --project integration"
+    "test:integration": "node scripts/test.ts --project integration",
+    "test:browser": "node scripts/test.ts --project browser"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -46,6 +47,7 @@
     "eslint": "^10.17.0",
     "fflate": "^0.8.4",
     "hono": "^5.0.5",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.77.0",

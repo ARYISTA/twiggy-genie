@@ -46,8 +46,7 @@ function show() {
   const atHome = !path || (!app.profile && !form);
   const arrived = shownBefore;
   shownBefore = true;
-  // Going from the home page to the chat also changes the message box, so this comes before the switch.
-  if (atHome || isHome() || (path && !/^genie\b/.test(path))) quiet();
+  if (atHome || (path && !/^genie\b/.test(path))) quiet();
   if (atHome !== isHome()) settle(atHome ? root : home);
   root.hidden = atHome;
   home.hidden = !atHome;
@@ -192,19 +191,21 @@ function waitingScreen() {
     status,
     stages,
     retry,
-    h(
-      "label",
-      null,
-      "What do you feel like eating?",
-      h("textarea", {
-        rows: 2,
-        maxlength: 1000,
-        placeholder: "Something spicy under ₹300",
-        value: draft(),
-        oninput: (/** @type {any} */ e) => keepDraft(e.currentTarget.value),
-      }),
-      h("small", { class: "hint" }, "Type now if you like. Your message will be waiting in the chat."),
-    ),
+    // Only where the chat comes next. A visitor sees the home page first.
+    store.getItem(TOKEN) &&
+      h(
+        "label",
+        null,
+        "What do you feel like eating?",
+        h("textarea", {
+          rows: 2,
+          maxlength: 1000,
+          placeholder: "Something spicy under ₹300",
+          value: draft(),
+          oninput: (/** @type {any} */ e) => keepDraft(e.currentTarget.value),
+        }),
+        h("small", { class: "hint" }, "Type now if you like. Your message will be waiting in the chat."),
+      ),
   );
   /** @param {import("./connect.js").ConnectionState} state @param {string} [why] */
   const show = (state, why) => {

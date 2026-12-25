@@ -68,6 +68,41 @@ export function react(next, says, ms) {
   if (!app.busy && !beneath && !document.querySelector(".choices")) feel(next, says, ms);
 }
 
+// ---------- The message box ----------
+
+/** A phone's keyboard, or one for Hindi, still holds the last word. */
+let composing = false;
+let shift = false;
+/**
+ * What the user wrote. An unfinished word is finished first: otherwise the keyboard would write it again into the box
+ * that sending has just emptied.
+ */
+function written() {
+  const box = $("text");
+  if (composing) {
+    const focused = document.activeElement === box;
+    box.blur();
+    if (focused) box.focus();
+    composing = false;
+  }
+  return box.value;
+}
+function submit() {
+  if (app.busy && $("text").value.trim())
+    return toast("Genie is still answering. Your next message stays here until you send it.");
+  void send(written());
+}
+/** Back into the box, before anything written since. @param {string} message */
+function putBack(message) {
+  const box = $("text");
+  box.value = [message, box.value.trim()].filter(Boolean).join("\n").slice(0, box.maxLength);
+  keepDraft(box.value);
+}
+/** On a phone, focus would open the keyboard over the answer. */
+const focusBox = () => {
+  if (matchMedia("(pointer: fine)").matches && !$("page-genie").hidden) $("text").focus();
+};
+
 // ---------- The page ----------
 
 export function chatPage() {
@@ -86,7 +121,7 @@ export function chatPage() {
         {
           id: "composer",
           class: app.options.genie ? "" : "off",
-          onsubmit: (/** @type {any} */ e) => (e.preventDefault(), void send($("text").value)),
+          onsubmit: (/** @type {any} */ e) => (e.preventDefault(), submit()),
         },
         app.options.genie && microphone(),
         h("textarea", {
@@ -101,8 +136,17 @@ export function chatPage() {
             edited();
             react("greet", "Go on", 2500);
           },
+          oncompositionstart: () => (composing = true),
+          oncompositionend: () => (composing = false),
           onkeydown: (/** @type {KeyboardEvent} */ e) => {
+            shift = e.shiftKey;
+            // Inside an unfinished word, Enter may only choose that word.
             if (e.key === "Enter" && !e.shiftKey && !e.isComposing)
+              (e.preventDefault(), $("composer").requestSubmit());
+          },
+          onbeforeinput: (/** @type {InputEvent} */ e) => {
+            // The keyboard did not use that Enter for its word, or it is a phone's, which often names no key.
+            if (e.inputType === "insertLineBreak" && !shift)
               (e.preventDefault(), $("composer").requestSubmit());
           },
         }),
@@ -299,6 +343,7 @@ export async function send(/** @type {string} */ raw) {
     box.value = "";
     keepDraft("");
   }
+  focusBox();
   reveal(userBubble(message));
   const { el, steps, text } = answerBubble(true);
   reveal(el);
@@ -321,6 +366,8 @@ export async function send(/** @type {string} */ raw) {
   /** @type {"order" | "replace" | null} */
   let waiting = null;
   let streamed = "";
+  /** From here on, Genie may have the message, so it is never put back or sent again by itself. */
+  let submitted = false;
   let sent = false;
   let reached = true;
   let placed = false;
@@ -337,6 +384,7 @@ export async function send(/** @type {string} */ raw) {
     }
     let id = store.getItem(CHAT);
     if (!id) store.setItem(CHAT, (id = await api.startChat()));
+    submitted = true;
     for await (const event of api.say(/** @type {string} */ (id), message)) {
       if (mine !== app.session) return;
       sent = true;
@@ -380,21 +428,37 @@ export async function send(/** @type {string} */ raw) {
       scrollDown();
     }
   } catch (e) {
-    if (mine !== app.session) return;
+    if (mine !== app.session) {
+      // The session ended, so the message was refused. It waits in the box until the user has logged in again.
+      if (e instanceof ApiError && e.status === 401) keepDraft([message, draft()].filter(Boolean).join("\n"));
+      return;
+    }
     feel("help", "I need a hand", 8000);
     sound.play("error");
-    const lost = e instanceof ApiError && (e.status === 0 || sent);
+    const lost = sent || (submitted && e instanceof ApiError && e.status === 0);
+    const again = lost || Boolean(box.value.trim());
     fill(
       text,
       h("p", { class: "error" }, messageOf(e)),
       lost &&
         h("p", null, "Your cart and orders on this page are up to date. Check them before you try again."),
+      again &&
+        h(
+          "button",
+          {
+            type: "button",
+            class: "again",
+            onclick: (/** @type {any} */ click) => {
+              click.currentTarget.remove();
+              putBack(message);
+              $("text").focus();
+            },
+          },
+          "Edit this message",
+        ),
     );
-    // The message was refused before Genie read it, so it can be sent again.
-    if (!lost) {
-      box.value = message;
-      keepDraft(message);
-    }
+    // The message was refused before Genie read it, so it can be sent again. Newer words in the box stay as they are.
+    if (!again) putBack(message);
   }
   if (reached) await refresh();
   if (mine !== app.session) return;
@@ -409,5 +473,6 @@ export async function send(/** @type {string} */ raw) {
   scrollDown();
   // Only now is the text final. It is the text that the server has checked.
   if (answer) readAloud(answer.reply, answer);
-  if (matchMedia("(pointer: fine)").matches && !$("page-genie").hidden) box.focus();
+  // Not away from something that the user has moved on to.
+  if (document.activeElement === document.body) focusBox();
 }

@@ -205,8 +205,9 @@ button,
   .button:hover {
     --face: var(--mango-tint);
   }
-  button.primary:hover:not(:disabled) {
-    --face: #df4333;
+  button.primary:hover:not(:disabled),
+  a.button.primary:hover {
+    --face: #d5392c;
   }
   button.danger:hover:not(:disabled) {
     --face: #b92c25;
@@ -219,7 +220,7 @@ button:active:not(:disabled),
     var(--edge),
     inset 0 -2px var(--lip);
 }
-button.primary {
+:is(button, a.button).primary {
   --face: var(--tomato);
   --lip: var(--tomato-deep);
   color: #fff;
@@ -887,7 +888,7 @@ button.switch {
   position: relative;
   display: grid;
   grid-template-rows: auto 1fr;
-  height: max(660px, min(100svh, 1000px));
+  height: max(840px, min(100svh, 1000px));
   overflow: hidden;
   background: #5db4de;
 }
@@ -963,30 +964,29 @@ button.switch {
   font-size: 1.12rem;
   font-weight: 500;
 }
-.pitch .aside {
-  font-size: 0.95rem;
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin-top: var(--s2);
 }
-.pitch a {
+.start .button {
+  min-height: 56px;
+  padding-inline: 1.5rem;
+  font-size: 1.12rem;
+}
+/* On its own colour, because the sky and the street behind it change with the size of the window. */
+.pitch .free {
+  width: fit-content;
+  padding: var(--s1) var(--s3);
+  background: var(--mango-tint);
   color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.5;
 }
-.ask {
-  --edge-colour: var(--ink);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--s2);
-  margin: var(--s1) 3px;
-  padding: var(--s2);
-  background: var(--paper);
-  box-shadow:
-    0 -3px var(--ink),
-    0 3px var(--ink),
-    3px 0 var(--ink),
-    -3px 0 var(--ink),
-    0 10px 0 rgb(42 27 23 / 22%);
-}
-.ask input:not([type="checkbox"], [type="radio"]) {
-  box-shadow: none;
-  font-size: 1.08rem;
+.free strong {
+  font-weight: 800;
 }
 .star {
   position: relative;
@@ -1013,14 +1013,17 @@ button.switch {
   }
 }
 .strip,
-.kitchens,
+.mcp,
 .foot {
   width: min(1180px, 100%);
   margin: 0 auto;
   padding: var(--s7) clamp(1rem, 4vw, 3.5rem);
 }
+.mcp {
+  padding-bottom: 0;
+}
 .strip h2,
-.kitchens h2 {
+.mcp h2 {
   font-size: clamp(1.9rem, 3.4vw, 2.8rem);
 }
 /* A comic: three pictures that follow each other. */
@@ -1121,7 +1124,6 @@ button.switch {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: var(--s5);
-  padding-block: 0;
   border-bottom: 3px solid var(--ink);
 }
 .kitchens > div:first-child {
@@ -1133,14 +1135,111 @@ button.switch {
   max-width: 52ch;
   color: var(--soft);
 }
-.kitchens code {
+.mcp .tag {
   width: fit-content;
-  max-width: 100%;
-  padding: var(--s2) var(--s3);
+  padding: 1px 10px 2px;
+  background: var(--mango);
+  color: var(--ink);
+  font: 500 1.05rem/1.5 var(--pixel);
+}
+.tools-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s4);
+  margin-top: var(--s6);
+}
+.tools-list li {
+  --edge-colour: var(--ink);
+  display: grid;
+  align-content: start;
+  gap: var(--s1);
+  margin: 2px;
+  padding: var(--s3) var(--s4) var(--s4);
+  background: var(--paper);
+  box-shadow: var(--edge);
+}
+.tools-list code {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--tomato-deep);
+  overflow-wrap: anywhere;
+}
+.tools-list span {
+  font-size: 0.92rem;
+  color: var(--soft);
+}
+.hookup {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--s6);
+  margin-top: var(--s6);
+}
+.hookup h3 {
+  font-size: 1.5rem;
+}
+.journey {
+  display: grid;
+  gap: var(--s4);
+  margin-top: var(--s4);
+  counter-reset: step;
+}
+.journey li {
+  position: relative;
+  min-height: 34px;
+  padding-left: 50px;
+  color: var(--soft);
+  counter-increment: step;
+}
+.journey li::before {
+  content: counter(step);
+  --edge-colour: var(--ink);
+  position: absolute;
+  left: 2px;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--mango);
+  box-shadow: var(--edge);
+  color: var(--ink);
+  font: 800 1.15rem/1 var(--display);
+}
+.journey b {
+  color: var(--ink);
+}
+.copyable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin-bottom: var(--s4);
+}
+.copyable h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+.copyable pre {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  padding: var(--s3) var(--s4);
   background: var(--ink);
   color: #ffe9a6;
-  font-size: 0.95rem;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.enforced {
+  --edge-colour: var(--leaf);
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  margin: var(--s6) 2px 0;
+  padding: var(--s4) var(--s5);
+  background: var(--leaf-tint);
+  box-shadow: var(--edge);
 }
 .row {
   display: flex;
@@ -1223,6 +1322,9 @@ button.switch {
 .top nav {
   display: flex;
   gap: var(--s2);
+}
+.top button {
+  white-space: nowrap;
 }
 
 /* Waiting for the server */
@@ -1381,7 +1483,8 @@ button.switch {
 .ideas button {
   padding-left: var(--s2);
 }
-.choices {
+.choices,
+.again {
   margin-top: var(--s4);
 }
 .bubble {
@@ -1553,15 +1656,15 @@ button.switch {
 #composer:has(#mic) {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
-:is(#mic, #home-mic) {
+#mic {
   width: 48px;
   min-height: 46px;
   padding-inline: 0;
 }
-:is(#mic, #home-mic)[aria-pressed="true"] {
+#mic[aria-pressed="true"] {
   --face: var(--mango);
 }
-:is(#voice, #home-voice) {
+#voice {
   --edge-colour: var(--ink);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -1572,53 +1675,27 @@ button.switch {
   background: var(--paper);
   box-shadow: var(--edge);
 }
-:is(#voice, #home-voice)[hidden] {
+#voice[hidden] {
   display: none;
 }
-:is(#voice, #home-voice)[data-voice="ERROR"] {
+#voice[data-voice="ERROR"] {
   --edge-colour: var(--tomato);
 }
-:is(#voice, #home-voice) p {
+#voice p {
   font-size: 0.92rem;
   color: var(--soft);
 }
-:is(#voice, #home-voice) .heard {
+#voice .heard {
   color: var(--ink);
   font-weight: 600;
   overflow-wrap: anywhere;
   max-height: 5.6em;
   overflow-y: auto;
 }
-:is(#voice, #home-voice) .actions {
+#voice .actions {
   display: flex;
   gap: var(--s2);
   margin: 0;
-}
-.ask:has(#home-mic) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-/* Its buttons stay above Genie and the courier. */
-.words:has(#home-voice) {
-  position: relative;
-  z-index: 2;
-}
-#home-voice {
-  max-width: none;
-  margin: var(--s4) 3px 0;
-}
-.under {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2) var(--s4);
-  margin-top: var(--s3);
-}
-.pitch .under .aside {
-  margin: 0;
-}
-/* The panel takes this row's place, so the street below stays free. */
-#home-voice:not([hidden]) + .under {
-  display: none;
 }
 /* It shows that the microphone or the voice is on, not how loud it is. */
 .wave {
@@ -2200,6 +2277,12 @@ button.switch {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s6);
   }
+  .tools-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hookup {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .arrive {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
@@ -2234,24 +2317,27 @@ button.switch {
 }
 @media (max-width: 720px) {
   .hero {
-    height: max(640px, min(100svh, 860px));
-  }
-  /* Room for the voice panel above the street. */
-  .hero:has(#home-mic) {
-    height: 860px;
-  }
-  .ask {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ask:has(#home-mic) {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .ask:has(#home-mic) .primary {
-    grid-column: 1 / -1;
+    height: max(800px, min(100svh, 860px));
   }
   .kitchens {
     grid-template-columns: minmax(0, 1fr);
-    padding-top: 0;
+  }
+  .tools-list,
+  .hookup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tools-list {
+    gap: var(--s3);
+  }
+  .start .button {
+    flex: 1 1 40%;
+  }
+  .start .primary {
+    flex-basis: 100%;
+  }
+  .enforced {
+    align-items: flex-start;
+    padding-inline: var(--s4);
   }
   .kitchens > div:first-child {
     padding-bottom: 0;
@@ -2385,15 +2471,15 @@ button.switch {
     border-top: 0;
     border-left: 8px solid var(--line);
   }
-  :is(#voice, #home-voice) {
+  #voice {
     gap: var(--s2) var(--s3);
     padding: var(--s2) var(--s3);
   }
-  :is(#voice, #home-voice)[data-voice="ERROR"] .actions,
-  :is(#voice, #home-voice) .actions:has(button + button) {
+  #voice[data-voice="ERROR"] .actions,
+  #voice .actions:has(button + button) {
     grid-column: 1 / -1;
   }
-  :is(#voice, #home-voice) .actions button {
+  #voice .actions button {
     flex: 1;
   }
   .voice-options {
@@ -2470,9 +2556,8 @@ button.switch {
     gap: var(--s1);
     font-size: 1.12rem;
   }
-  .top .button {
+  .top button {
     padding-inline: 0.7rem;
-    white-space: nowrap;
   }
   .limits {
     padding-inline: 0.55rem;
@@ -2484,6 +2569,12 @@ button.switch {
     font-size: 0.78rem;
   }
   .kitchen > :last-child {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .top .logo span:not(.unseen) {
     display: none;
   }
 }

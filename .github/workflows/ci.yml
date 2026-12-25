@@ -43,6 +43,8 @@ jobs:
       - run: npm run data:fetch
       - run: npm run test:integration
       - run: npm run test:security
+      # Uses the Google Chrome that this runner already has.
+      - run: npm run test:browser
       - name: Migrate and seed twice
         run: npm run db:migrate && npm run db:seed && npm run db:migrate && npm run db:seed
   image:

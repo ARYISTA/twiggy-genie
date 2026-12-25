@@ -30,7 +30,7 @@ The web app, REST API and MCP server work without a model key. Genie's chat need
 
 ## Setup
 
-You need Node.js 24 or later and Docker.
+You need Node.js 24 or later and Docker. The browser tests in `npm test` also need Google Chrome.
 
 ```bash
 npm install
@@ -43,7 +43,7 @@ npm test
 npm start             # http://127.0.0.1:3000
 ```
 
-Open <http://127.0.0.1:3000> for the web app. **Try it** starts with a new test user and needs no email. The app has the
+Open <http://127.0.0.1:3000> for the web app. **Try it without signing in** starts with a new test user and needs no email. The app has the
 chat with every tool step, restaurants and menus filtered by your diet and allergies, a live cart, an order review, and
 order tracking and cancellation. For a demo, "Speed up delivery" on the tracking page skips to the next simulated step, or runs them at 2× or 5×.
 
@@ -145,6 +145,7 @@ that the grader did not catch, are described in [docs/EVALUATION.md](docs/EVALUA
 | `npm run test:integration` | Real PostgreSQL; each file creates and drops its own database          |
 | `npm run test:security`    | Attempts to bypass confirmation, ownership and food rules              |
 | `npm run test:compat`      | MCP SDK v2 with current, 2025-era and SDK v1 clients                   |
+| `npm run test:browser`     | The web page in Google Chrome, on a desktop and a phone                |
 | `npm run smoke`            | Short check of a real model provider; sends nothing without `--run`    |
 | `npm run eval`             | 55 conversations with a real model; see [the plan](docs/EVALUATION.md) |
 | `npm run dev`              | Run the server and restart it on changes                               |

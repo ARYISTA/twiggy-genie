@@ -97,6 +97,8 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
   the orders every 5 seconds and when a stage ends. Its bar and countdown move in between; the status never does.
 - `#/` is the home page, also for signed-in users. It has its own container beside the app, which stays in place behind
   it, so a running answer or an order is not disturbed. `header.js` holds the logo link and the sound control.
+  Visitors can try the app, log in or sign up there. Its MCP section shows the addresses of the server that sent the page,
+  so the commands to copy are right on every host. A test compares the tool names with the server's own list.
 - `mascot.js` shows Twiggy in one of ten poses, which `art.js` draws once and keeps. The pose follows real events, such as
   the tool that Genie is calling. Celebrations start only after the server has confirmed the order or the new status.
 - `sound.js` is the only file that plays sound. It makes the ten effects with Web Audio, so there are no sound files. It
@@ -122,7 +124,10 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - A message or an order is never sent again by itself after a lost connection. The page says so and reloads the orders.
 - At the start, `connect.js` asks `/health/ready` until the server can take orders. After half a second a waiting screen
   shows the state. The pauses grow from 1 to 8 seconds, and it stops after 2 minutes with "Try again".
-- Text typed on that screen waits in the chat box, also through sign-up. The user sends it.
+- A signed-in user can type on that screen. The text waits in the chat box, and the user sends it.
+- Sending empties the chat box at once. A word that a phone's keyboard still holds is finished first, or the keyboard would
+  write it into the empty box again. A message comes back into the box only if Genie cannot have read it. Otherwise
+  "Edit this message" offers it.
 - After 4 quiet minutes the page asks `/health/ready` before it sends a message, so a sleeping server gets it once.
 - The fonts and Motion are served by this server. The page loads nothing from other sites.
 - Text is always set as text, never as HTML. The token is in `sessionStorage` and ends with the tab.

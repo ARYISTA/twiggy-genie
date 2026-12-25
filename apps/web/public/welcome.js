@@ -1,52 +1,174 @@
 // What visitors see before they sign in: the food street, how it works, and the forms.
 import { cloud, courier, food, genie, shop, street } from "./art.js";
-import { enter, go } from "./app.js";
-import { send } from "./chat.js";
+import { enter } from "./app.js";
 import { brand, soundButton } from "./header.js";
 import { hop, mascot } from "./mascot.js";
 import { profileFields, readProfile } from "./profile.js";
 import { sound } from "./sound.js";
-import { alive, icon, move, pixels, reveal, scene } from "./stage.js";
-import { api, app, CHAT, draft, keepDraft, store, TOKEN } from "./state.js";
-import { $, during, fill, h, plural } from "./ui.js";
-import { edited, microphone, render, showTongue, tongues, voicePanel } from "./voice.js";
+import { alive, icon, isStill, move, pixels, reveal, scene } from "./stage.js";
+import { api, app, CHAT, draft, store, TOKEN } from "./state.js";
+import { during, fill, h, plural, toast } from "./ui.js";
+import { canListen } from "./voice.js";
 
-/** The words under the question. For a signed-in user, what waits for them. */
-function aside() {
+const SOURCE = "https://github.com/ARYISTA/twiggy-genie";
+const GUIDE = `${SOURCE}/blob/main/docs/MCP.md`;
+/** Opens beside this page, and the other page cannot reach back. */
+const OUTSIDE = { target: "_blank", rel: "noopener noreferrer" };
+
+/** What a visitor can do. For a signed-in user, what waits for them. */
+function start() {
   if (!app.profile)
-    return ["No account needed to try it. ", h("a", { href: "#/signup" }, "Or create one"), "."];
+    return [
+      h(
+        "div",
+        { class: "start" },
+        h("a", { class: "button primary", href: "#/try" }, "Try it without signing in"),
+        h("a", { class: "button", href: "#/login" }, "Log in"),
+        h("a", { class: "button", href: "#/signup" }, "Sign up"),
+      ),
+      h("p", { class: "free" }, h("strong", null, "Try it for free."), " No email needed."),
+    ];
   const dishes = app.cart?.items.length ?? 0;
   return [
-    dishes ? `You have ${plural(dishes, "dish", "dishes")} in your cart. ` : "You are logged in. ",
-    h("a", { href: "#/shops" }, "See restaurants"),
-    ".",
+    h(
+      "div",
+      { class: "start" },
+      h("a", { class: "button primary", href: "#/genie" }, "Open app"),
+      h("a", { class: "button", href: "#/shops" }, "See restaurants"),
+    ),
+    h(
+      "p",
+      { class: "free" },
+      dishes ? `You have ${plural(dishes, "dish", "dishes")} in your cart.` : "You are logged in.",
+    ),
   ];
 }
-/** @param {string} text */
-function askGenie(text) {
-  if (!app.profile) {
-    keepDraft(text);
-    return go("try");
-  }
-  go("genie");
-  if (!text.trim()) return $("text").focus();
-  if (!app.busy && app.options.genie) return void send(text);
-  // Genie is still busy with the last message.
-  keepDraft(text);
-  $("text").value = text;
+
+/** The MCP server's tools, in the order in which an assistant normally needs them. */
+const TOOLS = /** @type {const} */ ([
+  ["search_restaurants", "Finds places and dishes that fit your rules"],
+  ["get_menu", "Reads one menu, and says what you cannot have"],
+  ["add_to_cart", "Adds, changes or swaps a dish"],
+  ["view_cart", "Shows the dishes, the total and any problem"],
+  ["preview_order", "Shows the exact order before you say yes"],
+  ["place_order", "Orders what was previewed, and nothing else"],
+  ["track_order", "Follows the order to your door"],
+  ["cancel_order", "Cancels while the restaurant still can"],
+]);
+
+/** Text to take away, with a button that copies it. @param {string} name @param {string} text */
+function copyable(name, text) {
+  const code = h("code", { tabindex: 0 }, text);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Copied.");
+    } catch {
+      // The browser said no. The text is marked, so that the user can copy it by hand.
+      getSelection()?.selectAllChildren(code);
+      toast("Your browser did not allow that. The text is selected, so you can copy it yourself.");
+    }
+  };
+  return h(
+    "div",
+    { class: "copyable" },
+    h("h4", null, name),
+    h("pre", null, code),
+    h("button", { type: "button", onclick: copy }, "Copy", h("span", { class: "unseen" }, ` this: ${name}`)),
+  );
+}
+
+/** For people who bring their own assistant. The addresses are those of the server that sent this page. */
+function assistants() {
+  const { origin } = location;
+  return h(
+    "section",
+    { class: "mcp", id: "mcp", "aria-labelledby": "mcp-title" },
+    h(
+      "div",
+      { class: "kitchens" },
+      h(
+        "div",
+        null,
+        h("p", { class: "tag" }, "Remote MCP server"),
+        h("h2", { id: "mcp-title", tabindex: -1 }, "Order food from any AI assistant."),
+        h(
+          "p",
+          null,
+          "Twiggy Genie gives your assistant eight food-ordering tools through a remote MCP server. Connect any MCP client that supports Streamable HTTP and can send a bearer token.",
+        ),
+      ),
+      h(
+        "div",
+        { class: "row", "aria-hidden": "true" },
+        pixels(shop("Biryani", "a"), 2),
+        pixels(shop("Seafood", "b"), 2),
+      ),
+    ),
+    h(
+      "ul",
+      { class: "tools-list", "aria-label": "The eight tools" },
+      TOOLS.map(([name, what]) => h("li", null, h("code", null, name), h("span", null, what))),
+    ),
+    h(
+      "div",
+      { class: "hookup" },
+      h(
+        "div",
+        null,
+        h("h3", null, "From token to dinner"),
+        h(
+          "ol",
+          { class: "journey" },
+          h(
+            "li",
+            null,
+            h("b", null, "Get a token."),
+            " Ask for a test token, or use the one that the API returns when you sign up or log in.",
+          ),
+          h("li", null, h("b", null, "Connect your MCP client"), " to the endpoint, with that token."),
+          h("li", null, h("b", null, "Discover the tools."), " Your client lists all eight by itself."),
+          h("li", null, h("b", null, "Search menus and fill a cart,"), " in your own words."),
+          h(
+            "li",
+            null,
+            h("b", null, "Preview, then confirm."),
+            " No order is placed without a preview. Above ₹2,000 it takes a second confirmation.",
+          ),
+        ),
+      ),
+      h(
+        "div",
+        null,
+        copyable("Endpoint", `${origin}/mcp`),
+        copyable(
+          "Get a test token",
+          `curl -s ${origin}/api/eval/token \\\n  -d '{ "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 }'`,
+        ),
+        copyable(
+          "Connect Claude Code",
+          `claude mcp add --transport http twiggy ${origin}/mcp \\\n  --header "Authorization: Bearer YOUR_TOKEN"`,
+        ),
+        h("a", { class: "button", href: GUIDE, ...OUTSIDE }, "Read the MCP setup guide"),
+      ),
+    ),
+    h(
+      "div",
+      { class: "enforced" },
+      icon("check", 2),
+      h(
+        "p",
+        null,
+        h("strong", null, "The rules are code, not a prompt."),
+        " Diet, allergens, budget and order confirmation are checked by code on the server. An assistant that forgets them, or is talked out of them, is refused.",
+      ),
+    ),
+  );
 }
 
 /** The home page. Logged-in users see it as well. @param {Element} root @param {boolean} arrived from another page */
 export function showLanding(root, arrived) {
-  const speaks = app.options.genie && microphone("home-mic");
-  const ask = h("input", {
-    id: "home-text",
-    oninput: edited,
-    "aria-label": "What do you feel like eating?",
-    placeholder: "Dosa under ₹300, no peanuts",
-    maxlength: 1000,
-    value: app.profile ? "" : draft(),
-  });
+  const speaks = app.options.genie && canListen();
   const page = h(
     "div",
     { class: "landing" },
@@ -68,10 +190,21 @@ export function showLanding(root, arrived) {
         h(
           "nav",
           null,
+          h(
+            "button",
+            {
+              type: "button",
+              onclick: () => {
+                const title = /** @type {HTMLElement} */ (document.getElementById("mcp-title"));
+                document
+                  .getElementById("mcp")
+                  ?.scrollIntoView({ behavior: isStill() ? "auto" : "smooth", block: "start" });
+                title.focus({ preventScroll: true });
+              },
+            },
+            "MCP server",
+          ),
           soundButton(),
-          app.profile
-            ? h("a", { class: "button", href: "#/genie" }, "Open app")
-            : h("a", { class: "button", href: "#/login" }, "Log in"),
         ),
       ),
       h(
@@ -92,21 +225,7 @@ export function showLanding(root, arrived) {
             null,
             "Order food by chatting with a genie who never forgets your diet, your allergies or your budget.",
           ),
-          h(
-            "form",
-            {
-              class: "ask",
-              onsubmit: (/** @type {any} */ e) => {
-                e.preventDefault();
-                askGenie(ask.value);
-              },
-            },
-            speaks,
-            ask,
-            h("button", { class: "primary" }, "Ask Genie"),
-          ),
-          speaks && voicePanel("home-voice"),
-          h("div", { class: "under" }, speaks && tongues(), h("p", { class: "aside" }, aside())),
+          start(),
         ),
         h("div", { class: "star" }, mascot("idle", 3, { friendly: true }), pixels(cloud(), 4)),
       ),
@@ -116,6 +235,7 @@ export function showLanding(root, arrived) {
         alive((f) => courier({ frame: f }), 3),
       ),
     ),
+    assistants(),
     h(
       "section",
       { class: "strip" },
@@ -176,27 +296,6 @@ export function showLanding(root, arrived) {
       ),
     ),
     h(
-      "section",
-      { class: "kitchens" },
-      h(
-        "div",
-        null,
-        h("h2", null, "Already have an assistant?"),
-        h(
-          "p",
-          null,
-          "Claude and other assistants can order from the same kitchens over MCP, with the same rules. Point yours at:",
-        ),
-        h("code", null, `${location.origin}/mcp`),
-      ),
-      h(
-        "div",
-        { class: "row", "aria-hidden": "true" },
-        pixels(shop("Biryani", "a"), 2),
-        pixels(shop("Seafood", "b"), 2),
-      ),
-    ),
-    h(
       "footer",
       { class: "foot" },
       h(
@@ -204,14 +303,10 @@ export function showLanding(root, arrived) {
         null,
         "A competition demo. Restaurants, orders and deliveries are simulated, and nothing is charged.",
       ),
-      app.profile
-        ? h("a", { class: "button", href: "#/genie" }, "Open app")
-        : h("a", { class: "button", href: "#/try" }, "Try it now"),
+      h("a", { class: "button", href: SOURCE, ...OUTSIDE }, "Source code on GitHub"),
     ),
   );
   fill(root, page);
-  showTongue();
-  render();
   // One entrance: the words, then Genie rises.
   reveal(page.querySelector(".words"), 0.05);
   move(
