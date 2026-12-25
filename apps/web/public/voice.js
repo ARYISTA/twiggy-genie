@@ -20,10 +20,8 @@ import { $, dialog, fill, h, toast } from "./ui.js";
 const browser = /** @type {any} */ (window);
 const settings = createVoiceSettings(() => window.localStorage);
 
-/** What the message box held before the last transcript, and what to say about that transcript. @type {{ before: string, note: string } | null} */
+/** What the message box held before the last transcript, and what to say about that transcript. @type {{ before: string, unsure: boolean, note: string } | null} */
 let ready = null;
-/** The message that Genie is answering was spoken. */
-let spoken = false;
 /** @type {string} */
 let permission = "unknown";
 let startedAt = 0;
@@ -67,25 +65,26 @@ let listener = own;
 const speaker = createSpeaker({
   synth: browser.speechSynthesis,
   Utterance: browser.SpeechSynthesisUtterance,
-  onChange: ({ speaking, failed }) => {
-    if (speaking) wear("talk", "Talking");
-    else wear(null);
+  onChange: ({ failed }) => {
+    showReading();
     if (failed) toast("The reply could not be read aloud. The text is in the chat.");
-    render();
   },
+  onPhase: showReading,
 });
 const player = createPlayer({
   context: () => new AudioContext(),
   sound: api.speech,
-  onChange: ({ speaking }) => {
-    wear(speaking ? "talk" : null, "Talking");
-    render();
-  },
+  onChange: showReading,
+  onPhase: showReading,
 });
 /** The server's voice has refused. The browser's voice then reads. */
 let voiceDown = false;
 const hasTwiggy = () => Boolean(app.options?.voice?.speak && app.profile && !voiceDown);
 const isSpeaking = () => speaker.speaking || player.speaking;
+/** @typedef {{ button: any, text: () => string }} Reading */
+/** The reply that is read, or was read last, and its button. @type {Reading | null} */
+let reading = null;
+const phase = () => (player.speaking ? player.phase : speaker.phase);
 /** Goes up with every text and every stop, so that a voice that answers late does not start. */
 let turn = 0;
 function stopSpeaking() {
@@ -97,14 +96,13 @@ function stopSpeaking() {
 const MOST_SPOKEN = 900;
 /** Twiggy's voice if the server has one and the user chose no other. Otherwise the browser's. @param {string} text */
 async function speak(text) {
-  stopSpeaking();
   const mine = turn;
   const { voice } = settings.get();
   if (hasTwiggy() && !voice) {
     const parts = pieces(text, MOST_SPOKEN);
     const over = await player.speak(parts.length > 1 ? `${parts[0]} …` : (parts[0] ?? ""));
     if (over.how === "blocked")
-      return toast("Your browser blocked the sound. Click anywhere, then ask Genie again.");
+      return toast("Your browser blocked the sound. Press the speaker beside the reply to hear it.");
     if (over.how !== "failed" || mine !== turn) return;
     const reason = reasonOf(over.error);
     voiceDown = reason === "quota" || reason === "setup";
@@ -115,8 +113,59 @@ async function speak(text) {
   }
   speaker.speak(text, { key: {}, voice });
 }
-/** The reply that was read last. @type {object | null} */
-let lastRead = null;
+
+/** What the button of a reply shows and does in each phase. */
+const READER = /** @type {const} */ ({
+  idle: ["sound", "Read this reply aloud"],
+  loading: ["sound", "Getting the voice. Press to stop"],
+  playing: ["pause", "Pause reading"],
+  paused: ["play", "Go on reading"],
+});
+/** @param {any} button @param {keyof typeof READER} now */
+function draw(button, now) {
+  if (button.dataset.phase === now) return;
+  button.dataset.phase = now;
+  const [sign, label] = READER[now];
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  fill(button, icon(sign));
+}
+function showReading() {
+  const now = phase();
+  if (reading) draw(reading.button, now);
+  // The microphone has its own face.
+  if (listener.state.phase === "idle") wear(now === "playing" ? "talk" : null, "Talking");
+}
+/** Only one reply is read at a time. @param {Reading} next */
+function read(next) {
+  stopSpeaking();
+  reading = next;
+  const text = next.text();
+  if (text) void speak(text);
+}
+/** The small speaker beside a finished reply. Nothing when this device cannot speak. @param {string} reply */
+export function reader(reply) {
+  if (!speaker.supported && !hasTwiggy()) return false;
+  const button = h("button", {
+    type: "button",
+    class: "reader",
+    onclick: () => {
+      if (listener.state.phase !== "idle") return toast("The microphone is on. Finish or cancel that first.");
+      const now = reading === mine ? phase() : "idle";
+      if (now === "loading") stopSpeaking();
+      else if (now === "playing") (player.pause(), speaker.pause());
+      else if (now === "paused") (player.resume(), speaker.resume());
+      else read(mine);
+    },
+  });
+  /** @type {Reading} */
+  const mine = { button, text: () => spokenText(reply) };
+  readers.set(button, mine);
+  draw(button, "idle");
+  return button;
+}
+/** @type {WeakMap<Element, Reading>} */
+const readers = new WeakMap();
 
 /** @type {Record<import("./speech.js").ListenProblem, [string, string]>} */
 const PROBLEMS = {
@@ -149,15 +198,14 @@ function explain(problem) {
   return [title, more];
 }
 
-/** @returns {"IDLE" | "ASKING" | "LISTENING" | "TRANSCRIBING" | "READY_TO_SEND" | "PROCESSING" | "SPEAKING" | "ERROR"} */
+/** @returns {"IDLE" | "ASKING" | "LISTENING" | "TRANSCRIBING" | "READY_TO_SEND" | "ERROR"} */
 function state() {
   const { phase, problem } = listener.state;
   if (phase === "asking") return "ASKING";
   if (phase === "listening") return "LISTENING";
   if (phase === "transcribing") return "TRANSCRIBING";
   if (problem) return "ERROR";
-  if (isSpeaking()) return "SPEAKING";
-  if (app.busy) return spoken ? "PROCESSING" : "IDLE";
+  if (app.busy) return "IDLE";
   return ready ? "READY_TO_SEND" : "IDLE";
 }
 
@@ -175,12 +223,13 @@ function heard(text, { unsure }) {
   keepDraft(box.value);
   ready = {
     before,
+    unsure,
     note:
       whole.length > box.maxLength
         ? "That was too long for one message, so the end is missing. Please shorten it."
         : unsure
-          ? "I am not sure that I heard this right. Please read it carefully."
-          : "Read it, change it if you like, then press Send.",
+          ? "I may have misheard. Read it before you send it."
+          : "Change it if you like, then press Send.",
   };
   render();
   // On a phone this would open the keyboard over the text.
@@ -214,6 +263,7 @@ function pressMicrophone() {
   // The second half of a double click must not end what the first half began.
   if (phase !== "idle")
     return void (Date.now() - startedAt > 600 && phase === "listening" && listener.stop());
+  stopSpeaking();
   player.unlock();
   const service = useService() && !restService;
   if (settings.get()[service ? "explainedService" : "explained"]) return listen();
@@ -232,6 +282,7 @@ function pressMicrophone() {
       null,
       "Twiggy keeps no recording. The microphone is on only while you see “Listening”. It closes when you press Done or stop speaking. Genie gets nothing until you send it.",
     ),
+    tongues(),
     h(
       "div",
       { class: "actions" },
@@ -257,13 +308,12 @@ function pressMicrophone() {
 
 /** A message is on its way. Whatever was being said or heard is over. */
 export function sending() {
-  // The click that sends is also the browser's permission to play the answer.
-  if (settings.get().aloud) player.unlock();
-  spoken = ready !== null;
   ready = null;
   listener.cancel();
   listener.dismiss();
   stopSpeaking();
+  // The click that sends is also the browser's permission to play the answer.
+  if (settings.get().aloud) player.unlock();
 }
 /** Closes the microphone and ends the reading, because the user leaves the chat. */
 export function quiet() {
@@ -275,28 +325,27 @@ export function quiet() {
 export function resetVoice() {
   quiet();
   ready = null;
-  spoken = false;
+  reading = null;
   render();
 }
-/**
- * Reads a finished reply, if the user wants that. Only the final text comes here, never tool steps or a text that is
- * still changing. @param {string} reply @param {object} key the same one is read only once
- */
-export function readAloud(reply, key) {
+/** The final text of a reply, without what is private. @param {string} reply */
+function spokenText(reply) {
+  const addresses = app.profile?.addresses ?? [];
+  return toSpeech(reply, [app.profile?.email ?? "", ...addresses.map((/** @type {any} */ a) => a.line)]);
+}
+/** Reads a finished reply by itself, if the user wants that for every new one. @param {any} button from `reader` */
+export function readAloud(button) {
+  const next = readers.get(button);
   if (
+    !next ||
     !settings.get().aloud ||
-    key === lastRead ||
     listener.state.phase !== "idle" ||
     document.hidden ||
     !$("home").hidden ||
     $("page-genie").hidden
   )
     return;
-  const addresses = app.profile?.addresses ?? [];
-  const secrets = [app.profile?.email ?? "", ...addresses.map((/** @type {any} */ a) => a.line)];
-  lastRead = key;
-  const text = toSpeech(reply, secrets);
-  if (text) void speak(text);
+  read(next);
 }
 
 // ---------- What is shown ----------
@@ -312,6 +361,7 @@ export const microphone = () =>
     onclick: pressMicrophone,
   });
 
+const LANGUAGE = { english: "English", hinglish: "Hinglish", hindi: "हिन्दी" };
 export const voicePanel = () => h("section", { id: "voice", "aria-label": "Voice", hidden: true });
 
 /** The panel's parts stay, so a button keeps the focus and the words are not read out again and again. @type {{ name: string, words: any } | null} */
@@ -340,13 +390,21 @@ export function render() {
   if (!box) return void (drawn = null);
   box.dataset.voice = now;
   box.classList.toggle("hearing", hearing);
+  box.classList.toggle("unsure", now === "READY_TO_SEND" && Boolean(ready?.unsure));
   box.hidden = now === "IDLE";
-  const name = `${now} ${problem} ${ready?.note} ${permission}`;
+  const name = `${now} ${problem} ${ready?.note} ${permission} ${settings.get().tongue}`;
   if (drawn?.name !== name || !box.childElementCount) {
     const held = box.contains(document.activeElement);
     const button = (/** @type {string} */ text, /** @type {() => void} */ onclick, cls = "") =>
       h("button", { type: "button", class: cls, "data-quiet": true, onclick }, text);
-    const cancel = button("Cancel", () => listener.cancel());
+    /** Small, because it stands beside what the user is saying. */
+    const cross = (/** @type {string} */ label, /** @type {() => void} */ onclick) =>
+      h(
+        "button",
+        { type: "button", class: "cross", "data-quiet": true, "aria-label": label, title: label, onclick },
+        icon("close"),
+      );
+    const cancel = cross("Cancel", () => listener.cancel());
     const [title, more, ...buttons] = /** @type {[string, string, ...any[]]} */ (
       now === "ASKING"
         ? [
@@ -355,18 +413,23 @@ export function render() {
             cancel,
           ]
         : now === "LISTENING"
-          ? ["Listening", "", button("Done", () => listener.stop(), "primary"), cancel]
+          ? [
+              "Listening",
+              LANGUAGE[settings.get().tongue],
+              cancel,
+              button("Done", () => listener.stop(), "primary"),
+            ]
           : now === "TRANSCRIBING"
-            ? ["Writing it down", "The microphone is closing.", cancel]
+            ? ["Processing", "Writing down what you said.", cancel]
             : now === "READY_TO_SEND"
-              ? ["Is this right?", ready?.note ?? "", button("Remove", takeBack)]
-              : now === "PROCESSING"
-                ? ["Genie is working", ""]
-                : now === "SPEAKING"
-                  ? ["Reading aloud", "", button("Stop", () => stopSpeaking(), "primary")]
-                  : now === "ERROR" && problem
-                    ? [...explain(problem), button("Close", () => listener.dismiss())]
-                    : ["", ""]
+              ? [
+                  ready?.unsure ? "Please check this" : "Transcript ready",
+                  ready?.note ?? "",
+                  cross("Remove the transcript", takeBack),
+                ]
+              : now === "ERROR" && problem
+                ? [...explain(problem), cross("Close", () => listener.dismiss())]
+                : ["", ""]
     );
     const words = h("p", { class: "heard" });
     const wave = h(
@@ -378,7 +441,7 @@ export function render() {
       box,
       h("div", { class: "face" }, talkingHead()),
       h("div", null, h("div", { role: "status" }, h("b", null, title), more && h("p", null, more)), words),
-      ["LISTENING", "SPEAKING"].includes(now) && wave,
+      now === "LISTENING" && wave,
       buttons.length > 0 && h("div", { class: "actions" }, buttons),
     );
     drawn = { name, words };
@@ -420,10 +483,14 @@ function tongues() {
       name,
     ),
   );
+  queueMicrotask(showTongue);
   return h("div", { class: "tongues", role: "group", "aria-label": "I speak" }, buttons);
 }
 
-/** Under the message box: how the user speaks, and whether Genie does. */
+/** Under the message box, where there is room: how the user speaks. */
+export const tongueRow = () => canListen() && h("div", { class: "voice-options" }, tongues());
+
+/** In the sound menu: how the user speaks, whose voice reads, and whether it reads every new reply. */
 export function voiceOptions() {
   const aloud = h(
     "button",
@@ -438,7 +505,7 @@ export function voiceOptions() {
         changed();
       },
     },
-    h("span", null, "Read aloud", h("span", { class: "unseen" }, " Genie's replies")),
+    h("span", null, "Read new replies aloud"),
     h("i", { "aria-hidden": "true" }),
   );
   const choice = h("select", {
@@ -480,17 +547,16 @@ export function voiceOptions() {
     );
     // A voice that is gone falls back to the automatic one, but the choice is kept for when it returns.
     choice.value = all.some((v) => v.voiceURI === now.voice) ? now.voice : "";
-    choice.hidden = !now.aloud || !(all.length || twiggy);
+    choice.hidden = !(all.length || twiggy);
     const used = pickVoice(all, now.voice);
-    hint.textContent = !now.aloud
-      ? ""
-      : twiggy && !choice.value
-        ? "Twiggy's natural-sounding voice reads Genie's next reply. There is no preview. ElevenLabs, an online service, makes it from the reply's text."
+    hint.textContent =
+      twiggy && !choice.value
+        ? "Twiggy's own voice. ElevenLabs, an online service, makes it from the reply's text."
         : !used
           ? "This device offers no voice yet, so replies may stay silent."
           : [
               voiceDown && !choice.value && "Twiggy's own voice is not available now.",
-              "Your browser's voice reads Genie's next reply. There is no preview.",
+              "Your browser's voice.",
               !/^(en|hi).IN$/i.test(used.lang) &&
                 "No Indian voice is in use, so Hindi words may sound wrong.",
               !used.localService && "This voice sends the reply's text to your browser's online service.",
@@ -504,12 +570,13 @@ export function voiceOptions() {
   }
   refreshOptions = show;
   queueMicrotask(show);
+  const label = (/** @type {string} */ text, /** @type {any} */ el) => el && [h("b", null, text), el];
   return h(
     "div",
-    { class: "voice-options" },
-    tongues() ||
+    { class: "voice-settings" },
+    label("I speak", tongues()) ||
       h("small", { class: "hint" }, "This browser cannot turn speech into text. Typing works as always."),
-    (speaker.supported || hasTwiggy()) && [aloud, choice, hint],
+    (speaker.supported || hasTwiggy()) && [aloud, label("Voice for replies", choice), hint],
   );
 }
 let refreshOptions = () => {};

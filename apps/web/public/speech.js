@@ -338,10 +338,11 @@ const SILENT_MS = 6000;
  *   synth: Pick<SpeechSynthesis, "speak" | "cancel" | "getVoices"> | null | undefined,
  *   Utterance: (new (text: string) => any) | null | undefined,
  *   onChange: (state: { speaking: boolean, failed: boolean }) => void,
- * }} options
+ *   onPhase?: () => void,
+ * }} options `onPhase` tells that the first word was heard, or that it was paused or goes on.
  */
-export function createSpeaker({ synth, Utterance, onChange }) {
-  /** @type {object | null} */
+export function createSpeaker({ synth, Utterance, onChange, onPhase = () => {} }) {
+  /** @type {{ phase: "loading" | "playing" | "paused", read: () => void } | null} */
   let current = null;
   /** The reply that was read last. @type {unknown} */
   let last;
@@ -365,34 +366,69 @@ export function createSpeaker({ synth, Utterance, onChange }) {
     get speaking() {
       return current !== null;
     },
+    /** @returns {"idle" | "loading" | "playing" | "paused"} */
+    get phase() {
+      return current?.phase ?? "idle";
+    },
+    /** The browser's own pause ends the reading on Android, so this one stops, and goes on with the same sentence. */
+    pause() {
+      if (current?.phase !== "playing") return;
+      current.phase = "paused";
+      clearTimeout(timer);
+      synth?.cancel();
+      onPhase();
+    },
+    resume() {
+      if (current?.phase !== "paused") return;
+      current.phase = "loading";
+      current.read();
+      onPhase();
+    },
     /** @param {string} text @param {{ key: unknown, voice?: string }} about The same `key` is read only once. */
     speak(text, { key, voice: chosen = "" }) {
       const parts = pieces(text);
       if (!synth || !Utterance || key === last || !parts.length) return false;
       last = key;
       end();
-      const mine = (current = {});
       const voice = pickVoice(voices(), chosen, text);
-      // The browser drops utterances that nobody holds, and with them their events.
-      const utterances = parts.map((part, i) => {
-        const u = new Utterance(part);
-        u.lang = voice?.lang ?? "en-IN";
-        if (voice) u.voice = voice;
-        u.onstart = () => current === mine && clearTimeout(timer);
-        u.onend = () => current === mine && i === parts.length - 1 && end();
-        u.onerror = () => current === mine && end(true);
-        return u;
-      });
-      Object.assign(mine, { utterances });
+      let at = 0;
+      const mine = {
+        phase: /** @type {"loading" | "playing" | "paused"} */ ("loading"),
+        /** The browser drops utterances that nobody holds, and with them their events. @type {any[]} */
+        utterances: [],
+        read() {
+          const first = at;
+          const turn = (mine.utterances = parts.slice(first).map((part, i) => {
+            const u = new Utterance(part);
+            u.lang = voice?.lang ?? "en-IN";
+            if (voice) u.voice = voice;
+            u.onstart = () => {
+              if (!live(turn)) return;
+              at = first + i;
+              clearTimeout(timer);
+              if (mine.phase === "playing") return;
+              mine.phase = "playing";
+              onPhase();
+            };
+            u.onend = () => live(turn) && first + i === parts.length - 1 && end();
+            u.onerror = () => live(turn) && end(true);
+            return u;
+          }));
+          timer = setTimeout(() => live(turn) && end(true), SILENT_MS);
+          try {
+            // Also ends what another tab or an earlier page left in the queue.
+            synth.cancel();
+            turn.forEach((u) => synth.speak(u));
+          } catch {
+            end(true);
+          }
+        },
+      };
+      /** After a pause, the browser still reports the end of what was cut off. @param {any[]} turn */
+      const live = (turn) => current === mine && mine.phase !== "paused" && mine.utterances === turn;
+      current = mine;
       onChange({ speaking: true, failed: false });
-      timer = setTimeout(() => current === mine && end(true), SILENT_MS);
-      try {
-        // Also ends what another tab or an earlier page left in the queue.
-        synth.cancel();
-        utterances.forEach((u) => synth.speak(u));
-      } catch {
-        end(true);
-      }
+      mine.read();
       return true;
     },
     stop: () => end(),

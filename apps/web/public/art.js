@@ -1427,7 +1427,7 @@ export function steam(frame) {
   }
   return s;
 }
-/** Small signs, 16 × 16. @param {"cart" | "chat" | "shops" | "orders" | "star" | "clock" | "chilli" | "check" | "bang" | "search" | "pin" | "leaf" | "home" | "sound" | "mute" | "mic" | "micoff"} name */
+/** Small signs, 16 × 16. @param {"cart" | "chat" | "shops" | "orders" | "star" | "clock" | "chilli" | "check" | "bang" | "search" | "pin" | "leaf" | "home" | "sound" | "mute" | "mic" | "micoff" | "play" | "pause" | "close" | "back" | "send"} name */
 export function sign(name) {
   const s = new Sprite(18, 18);
   if (name === "cart")
@@ -1537,7 +1537,24 @@ export function sign(name) {
       .box(5, 16, 8, 1, INK);
     if (name === "micoff") s.line(2, 16, 16, 2, "#cf3428", 2);
     return s;
-  } else if (name === "leaf") s.ball(9, 9, 7, 5, R("leaf"), { lift: 0.5 }).line(4, 13, 13, 5, "#d0ec92");
+  } else if (name === "play")
+    s.poly(
+      [
+        [4, 2],
+        [15, 9],
+        [4, 16],
+      ],
+      R("leaf"),
+      (x, y) => 0.9 - y / 30,
+    );
+  else if (name === "pause")
+    s.box(3, 3, 4, 12, R("tomato"), 0.7, 0.45).box(10, 3, 4, 12, R("tomato"), 0.7, 0.45);
+  else if (name === "close") return s.line(4, 4, 13, 13, INK, 2).line(13, 4, 4, 13, INK, 2);
+  else if (name === "back")
+    return s.line(3, 9, 15, 9, INK, 2).line(3, 9, 8, 4, INK, 2).line(3, 9, 8, 14, INK, 2);
+  else if (name === "send")
+    return s.line(2, 9, 14, 9, "#ffffff", 2).line(14, 9, 9, 4, "#ffffff", 2).line(14, 9, 9, 14, "#ffffff", 2);
+  else if (name === "leaf") s.ball(9, 9, 7, 5, R("leaf"), { lift: 0.5 }).line(4, 13, 13, 5, "#d0ec92");
   return name === "check" || name === "bang" ? s : s.outline();
 }
 export { CUISINES };

@@ -7,17 +7,18 @@ import { orderPlaced } from "./orders.js";
 import { go } from "./app.js";
 import { headShot, hop, mascot, pose } from "./mascot.js";
 import { sound } from "./sound.js";
-import { alive, isStill, pixels, reveal } from "./stage.js";
+import { alive, icon, isStill, pixels, reveal } from "./stage.js";
 import { api, app, CHAT, draft, keepDraft, store } from "./state.js";
 import { $, during, fill, h, messageOf, rich, toast, words } from "./ui.js";
 import {
   edited,
   microphone,
   readAloud,
+  reader,
   render,
   resetVoice,
   sending,
-  voiceOptions,
+  tongueRow,
   voicePanel,
 } from "./voice.js";
 
@@ -105,12 +106,30 @@ const focusBox = () => {
 
 // ---------- The page ----------
 
+/** The newest message is in view. Then it stays there when the keyboard opens or an answer grows. */
+let atEnd = true;
 export function chatPage() {
+  let height = 0;
+  const log = h("div", {
+    id: "log",
+    role: "log",
+    "aria-live": "polite",
+    "aria-label": "Conversation",
+    tabindex: 0,
+    onscroll: () => {
+      // When a keyboard opens, some browsers report a scroll that the user did not make.
+      if (log.clientHeight === height) atEnd = log.scrollHeight - log.scrollTop - height < 60;
+    },
+  });
+  new ResizeObserver(() => {
+    height = log.clientHeight;
+    follow();
+  }).observe(log);
   return h(
     "main",
     { class: "page chat", id: "page-genie" },
     h("h2", { class: "unseen", tabindex: -1 }, "Genie"),
-    h("div", { id: "log", role: "log", "aria-live": "polite", "aria-label": "Conversation" }),
+    log,
     h(
       "div",
       { class: "counter" },
@@ -150,9 +169,9 @@ export function chatPage() {
               (e.preventDefault(), $("composer").requestSubmit());
           },
         }),
-        h("button", { class: "primary", id: "send" }, "Send"),
+        h("button", { class: "primary", id: "send" }, icon("send"), h("span", null, "Send")),
       ),
-      app.options.genie && voiceOptions(),
+      app.options.genie && tongueRow(),
     ),
   );
 }
@@ -191,6 +210,8 @@ function step(tool, args, result) {
   );
 }
 const scrollDown = () => ($("log").scrollTop = $("log").scrollHeight);
+/** Not when the user has scrolled up to read something. */
+const follow = () => atEnd && scrollDown();
 
 /** @param {string} text */
 function userBubble(text) {
@@ -291,6 +312,7 @@ export async function openChat() {
       const { el, steps, text } = answerBubble(last);
       steps.append(...turn.trace.map((/** @type {any} */ t) => step(t.tool, t.arguments, t)));
       text.append(...rich(turn.reply));
+      el.after(reader(turn.reply) || "");
       if (last)
         askForYes(
           el,
@@ -372,8 +394,8 @@ export async function send(/** @type {string} */ raw) {
   let reached = true;
   let placed = false;
   let refused = false;
-  /** The last event, with the complete reply. @type {any} */
-  let answer = null;
+  /** The complete reply, as the server has checked it. */
+  let reply = "";
   try {
     // Asked before sending, because a message is sent only once.
     if (Date.now() - app.lastAnswer > MAY_SLEEP_AFTER_MS) {
@@ -412,7 +434,7 @@ export async function send(/** @type {string} */ raw) {
         feel("idle", "Talking");
       } else if (event.type === "restart") streamed = "";
       else if (event.type === "done") {
-        answer = event;
+        reply = event.reply;
         fill(text, ...rich(event.reply));
         waiting =
           event.outcome === "awaiting_confirmation"
@@ -425,7 +447,7 @@ export async function send(/** @type {string} */ raw) {
         else if (refused && !waiting) feel("confused", "That did not work out", 6000);
         else feel("idle");
       } else if (event.type === "error") throw new ApiError(500, event.error.code, event.error.message);
-      scrollDown();
+      follow();
     }
   } catch (e) {
     if (mine !== app.session) {
@@ -463,6 +485,8 @@ export async function send(/** @type {string} */ raw) {
   if (reached) await refresh();
   if (mine !== app.session) return;
   setBusy(false);
+  const speaker = reply && reader(reply);
+  if (speaker) el.after(speaker);
   askForYes(el, waiting);
   if (placed) {
     el.append(
@@ -470,9 +494,8 @@ export async function send(/** @type {string} */ raw) {
     );
     orderPlaced();
   }
-  scrollDown();
-  // Only now is the text final. It is the text that the server has checked.
-  if (answer) readAloud(answer.reply, answer);
+  follow();
+  if (speaker) readAloud(speaker);
   // Not away from something that the user has moved on to.
   if (document.activeElement === document.body) focusBox();
 }

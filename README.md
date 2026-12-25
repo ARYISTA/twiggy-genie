@@ -56,8 +56,9 @@ After an update, run `npm run db:migrate` before `npm start`.
 | ![A menu with prices, allergens and quantity buttons](docs/screenshots/menu.png) | ![The courier moves when the order's status changes](docs/screenshots/tracking.png) |
 
 **Voice.** Speak English, Hindi or Hinglish, for up to 90 seconds. The words appear in the message box, where you check them
-and press Send, so speech alone never orders anything. "Read aloud" is off until you turn it on. Genie answers in the
-language you use.
+and press Send, so speech alone never orders anything. The small speaker beside a reply reads it aloud, pauses and goes on.
+The sound button at the top holds the language, the voice, and "Read new replies aloud", which is off until you turn it on.
+Genie answers in the language you use.
 
 Without any setup, voice uses the browser's own speech: use Google Chrome, because Brave's does not answer and Firefox's is
 untested. An ElevenLabs key adds speech for Chrome, Brave, Edge and Firefox, and a voice for Twiggy. The voice was tested with
@@ -145,7 +146,7 @@ that the grader did not catch, are described in [docs/EVALUATION.md](docs/EVALUA
 | `npm run test:integration` | Real PostgreSQL; each file creates and drops its own database          |
 | `npm run test:security`    | Attempts to bypass confirmation, ownership and food rules              |
 | `npm run test:compat`      | MCP SDK v2 with current, 2025-era and SDK v1 clients                   |
-| `npm run test:browser`     | The web page in Google Chrome, on a desktop and a phone                |
+| `npm run test:browser`     | The web page in Google Chrome, on a desktop, a tablet and phones       |
 | `npm run smoke`            | Short check of a real model provider; sends nothing without `--run`    |
 | `npm run eval`             | 55 conversations with a real model; see [the plan](docs/EVALUATION.md) |
 | `npm run dev`              | Run the server and restart it on changes                               |

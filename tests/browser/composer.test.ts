@@ -230,7 +230,7 @@ describe("voice", () => {
     await listening(page);
     await page.evaluate("hear('add one masala dosa', true)");
     await page.getByRole("button", { name: "Done" }).click();
-    await page.getByText("Is this right?").waitFor();
+    await page.getByText("Transcript ready").waitFor();
     expect(await box(page).inputValue()).toBe("Please add one masala dosa");
     expect(await sent(page)).toEqual([]);
     await page.locator("#send").click();

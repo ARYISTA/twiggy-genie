@@ -347,7 +347,8 @@ describe("Twiggy's voice", () => {
       state,
       currentTime: 0,
       destination: {},
-      resume: () => new Promise(() => {}),
+      resume: vi.fn(() => new Promise(() => {})),
+      suspend: vi.fn(() => Promise.resolve()),
       createBuffer: (_: number, length: number, rate: number) => ({
         duration: length / rate,
         copyToChannel: () => {},
@@ -374,7 +375,7 @@ describe("Twiggy's voice", () => {
       sound: ask,
       onChange: ({ speaking }) => states.push(speaking),
     });
-    return { player, played, states, ask };
+    return { player, played, states, ask, context };
   }
   const half = () => new Uint8Array(24_000);
   const from = (...parts: Uint8Array[]) =>
@@ -434,6 +435,26 @@ describe("Twiggy's voice", () => {
     await vi.advanceTimersByTimeAsync(600);
     expect(await over).toEqual({ how: "blocked" });
     expect(s.ask).not.toHaveBeenCalled();
+  });
+  it("holds the sound where it is while it is paused", async () => {
+    const s = stage(() => from(half()));
+    const over = s.player.speak("one");
+    expect(s.player.phase).toBe("loading");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(s.player.phase).toBe("playing");
+    s.player.pause();
+    s.player.unlock();
+    expect([s.player.phase, s.player.speaking, s.context.suspend.mock.calls.length]).toEqual([
+      "paused",
+      true,
+      1,
+    ]);
+    expect(s.context.resume).not.toHaveBeenCalled();
+    s.player.resume();
+    expect([s.player.phase, s.context.resume.mock.calls.length]).toEqual(["playing", 1]);
+    s.played[0]!.end();
+    expect(await over).toEqual({ how: "done" });
+    expect(s.player.phase).toBe("idle");
   });
   it("replaces the text that it is reading", async () => {
     const s = stage(() => from(half()));

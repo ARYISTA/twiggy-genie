@@ -462,6 +462,22 @@ describe("speaking", () => {
     finish();
     expect(states).toEqual(["speaking", "quiet", "speaking", "quiet"]);
   });
+  it("pauses, and goes on with the same sentence group", () => {
+    const { speaker, queue, states, finish } = mouth();
+    speaker.speak("A sentence about food. ".repeat(40), { key: 1 });
+    expect(speaker.phase).toBe("loading");
+    const all = queue.map((u) => u.text);
+    queue.shift()!.onstart!();
+    expect(speaker.phase).toBe("playing");
+    queue[0]!.onstart!();
+    speaker.pause();
+    vi.advanceTimersByTime(60_000);
+    expect([speaker.phase, speaker.speaking, queue.length]).toEqual(["paused", true, 0]);
+    speaker.resume();
+    expect(queue.map((u) => u.text)).toEqual(all.slice(1));
+    finish();
+    expect([speaker.phase, states]).toEqual(["idle", ["speaking", "quiet"]]);
+  });
   it("still tries without any voice, and gives up when nothing is heard", () => {
     const { speaker, queue, states } = mouth([]);
     speaker.speak("Hello.", { key: 1 });

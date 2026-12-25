@@ -28,6 +28,8 @@ const PAGES = /** @type {const} */ ([
 ]);
 const here = () => location.hash.replace(/^#\/?/, "");
 let current = "";
+/** Where the chat's back button leads on a phone. */
+let behind = "shops";
 export const isHome = () => !home.hidden;
 
 /** @param {string} path */
@@ -53,7 +55,7 @@ function show() {
   if (atHome) {
     if (current === "orders") leaveOrders();
     if (app.profile) openCart(false);
-    current = "home";
+    current = behind = "";
     document.title = "Twiggy Genie: order food by chatting";
     window.scrollTo(0, 0);
     return showLanding(home, arrived);
@@ -69,6 +71,7 @@ function show() {
   const page =
     name === "shops" && /^R\d{3}$/.test(id) ? "menu" : (PAGES.find(([p]) => p === name)?.[0] ?? "genie");
   const changed = page !== current;
+  if (page !== "genie") behind = path;
   if (current === "orders" && changed) leaveOrders();
   current = page;
   for (const p of ["genie", "shops", "menu", "orders"]) {
@@ -102,6 +105,7 @@ export async function enter() {
   app.cart = null;
   app.orders = [];
   current = "";
+  behind = "shops";
   resetOrders();
   const links = () =>
     PAGES.map(([id, name, art]) =>
@@ -122,6 +126,12 @@ export async function enter() {
       h(
         "header",
         { class: "bar" },
+        h(
+          "button",
+          { class: "back", id: "back", title: "Back", onclick: () => go(behind) },
+          icon("back"),
+          h("span", { class: "unseen" }, "Back"),
+        ),
         h("h1", null, brand()),
         h("nav", { class: "main-nav", "aria-label": "Pages" }, homeTab, links()),
         h("button", { class: "limits", id: "limits", onclick: openSettings, title: "Change your profile" }),
@@ -169,6 +179,35 @@ export async function signOut() {
   store.clear();
   leave("");
 }
+
+// ---------- A phone's keyboard ----------
+
+const view = window.visualViewport;
+const touch = matchMedia("(pointer: coarse)");
+/** The most height that was seen for each width, which is the screen without a keyboard. @type {Map<number, number>} */
+const tallest = new Map();
+/**
+ * Some browsers lay the keyboard over the page, others make the page smaller. The app always takes the part that can be
+ * seen, so its header and its message box stay there.
+ */
+function fit() {
+  const { style, classList } = document.documentElement;
+  if (!view || !touch.matches) return void style.removeProperty("--view");
+  // Zoomed in with two fingers, the visible part says nothing about the keyboard.
+  if (view.scale > 1.05) return;
+  const width = Math.round(view.width);
+  const most = Math.max(view.height, tallest.get(width) ?? 0);
+  tallest.set(width, most);
+  const field = document.activeElement?.matches("textarea, select, input:not([type=radio], [type=checkbox])");
+  const typing = Boolean(field) && view.height < most * 0.8;
+  classList.toggle("typing", typing);
+  classList.toggle("tight", typing && view.height < 300);
+  style.setProperty("--view", `${view.height}px`);
+  style.setProperty("--view-top", `${typing ? view.offsetTop : 0}px`);
+}
+for (const event of ["resize", "scroll"]) view?.addEventListener(event, fit);
+for (const event of ["focusin", "focusout"]) document.addEventListener(event, fit);
+fit();
 
 // ---------- Start ----------
 

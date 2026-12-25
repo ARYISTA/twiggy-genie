@@ -26,7 +26,10 @@ export async function openSite() {
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   let browser: Browser;
   try {
-    browser = await chromium.launch({ channel: "chrome" });
+    browser = await chromium.launch(
+      // Another browser with the same engine, such as Brave or Edge.
+      process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : { channel: "chrome" },
+    );
   } catch (error) {
     server.close();
     await t.drop();

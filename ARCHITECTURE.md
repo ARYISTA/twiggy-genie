@@ -99,6 +99,9 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
   it, so a running answer or an order is not disturbed. `header.js` holds the logo link and the sound control.
   Visitors can try the app, log in or sign up there. Its MCP section shows the addresses of the server that sent the page,
   so the commands to copy are right on every host. A test compares the tool names with the server's own list.
+- On a phone the chat fills the screen, and a back button replaces the tabs. `fit` in `app.js` follows `visualViewport`,
+  because some browsers lay the keyboard over the page. The header and the message box then stay in the visible part, and
+  only the messages scroll.
 - `mascot.js` shows Twiggy in one of ten poses, which `art.js` draws once and keeps. The pose follows real events, such as
   the tool that Genie is calling. Celebrations start only after the server has confirmed the order or the new status.
 - `sound.js` is the only file that plays sound. It makes the ten effects with Web Audio, so there are no sound files. It
@@ -107,7 +110,8 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - Voice is another way to fill the message box. A transcript is never sent by itself, so the server sees a normal message
   and decides alone what a "yes" confirms. Only the last event's complete reply is read aloud, without tool steps,
   addresses or sentences about the profile. The microphone closes after Done, a long pause or 90 seconds, and when the user
-  leaves the chat, the tab or the session. `voice.js` is the button, the panel and the options.
+  leaves the chat, the tab or the session. `voice.js` is the button, the strip above the message box, the speaker beside
+  each reply and the voice settings, which `header.js` shows in the sound menu. Only one reply is read at a time.
   - With an ElevenLabs key, `ears.js` records and streams the sound to ElevenLabs over a WebSocket. Its address comes from
     `/api/voice/listen` and works once, so the key stays on the server. The page keeps every closed segment. If the
     connection breaks, the recording goes through `/api/voice/transcribe` instead. `player.js` plays `/api/voice/speak`

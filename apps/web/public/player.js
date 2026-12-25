@@ -26,13 +26,16 @@ export function createSampler() {
  *   context: () => AudioContext,
  *   sound: (text: string, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>,
  *   onChange: (state: { speaking: boolean }) => void,
- * }} options
+ *   onPhase?: () => void,
+ * }} options `onPhase` tells that the first sound came, or that it was paused or goes on.
  */
-export function createPlayer({ context: make, sound, onChange }) {
+export function createPlayer({ context: make, sound, onChange, onPhase = () => {} }) {
   /** @type {AudioContext | null} */
   let context = null;
   /** @type {{ gone: AbortController, playing: Set<AudioBufferSourceNode> } | null} */
   let current = null;
+  /** @type {"loading" | "playing" | "paused"} */
+  let phase = "loading";
   const end = () => {
     if (!current) return;
     const { gone, playing } = current;
@@ -48,11 +51,28 @@ export function createPlayer({ context: make, sound, onChange }) {
     get speaking() {
       return current !== null;
     },
+    /** @returns {"idle" | "loading" | "playing" | "paused"} */
+    get phase() {
+      return current ? phase : "idle";
+    },
+    /** Holds the sound where it is. What still comes from the network waits behind it. */
+    pause() {
+      if (!current || phase !== "playing") return;
+      phase = "paused";
+      void context?.suspend().catch(() => {});
+      onPhase();
+    },
+    resume() {
+      if (!current || phase !== "paused") return;
+      phase = "playing";
+      void context?.resume().catch(() => {});
+      onPhase();
+    },
     /** Browsers allow sound only after a click or a key. Call this in one, before there is anything to play. */
     unlock() {
       try {
         context ??= make();
-        if (context.state === "suspended") void context.resume().catch(() => {});
+        if (context.state === "suspended" && this.phase !== "paused") void context.resume().catch(() => {});
       } catch {
         // No sound on this device. `speak` then says so.
       }
@@ -70,6 +90,7 @@ export function createPlayer({ context: make, sound, onChange }) {
         playing: /** @type {Set<AudioBufferSourceNode>} */ (new Set()),
       };
       current = mine;
+      phase = "loading";
       onChange({ speaking: true });
       let heard = false;
       const late = setTimeout(() => mine.gone.abort(), FIRST_MS);
@@ -104,7 +125,11 @@ export function createPlayer({ context: make, sound, onChange }) {
           mine.playing.add(node);
           node.onended = () => (mine.playing.delete(node), mine.playing.size || silent());
           if (!heard) clearTimeout(late);
-          heard = true;
+          if (!heard) {
+            heard = true;
+            phase = "playing";
+            onPhase();
+          }
         }
         if (!heard) throw new Error("The voice made no sound.");
         if (mine.playing.size)

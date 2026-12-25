@@ -3,7 +3,9 @@ import { isHome } from "./app.js";
 import { headShot, hop } from "./mascot.js";
 import { icon, isStill } from "./stage.js";
 import { sound } from "./sound.js";
+import { app } from "./state.js";
 import { fill, h } from "./ui.js";
+import { voiceOptions } from "./voice.js";
 
 /** @param {{ onclick?: () => void }} [o] */
 export const brand = ({ onclick } = {}) =>
@@ -30,6 +32,8 @@ export const brand = ({ onclick } = {}) =>
 
 /** @type {any} */
 let panel = null;
+/** Filled when the menu opens, because it depends on who is signed in and on the voices of the device. */
+const speech = h("div", { class: "speech" });
 function settings() {
   const toggle = h(
     "button",
@@ -57,10 +61,11 @@ function settings() {
   });
   const el = h(
     "div",
-    { id: "sound", popover: "auto", role: "group", "aria-label": "Sound settings" },
+    { id: "sound", popover: "auto", role: "group", "aria-label": "Sound and voice settings" },
     toggle,
     h("label", null, "Volume", slider),
     h("p", { class: "hint" }, "Short effects only. There is no music."),
+    speech,
   );
   const show = (/** @type {{ on: boolean, volume: number }} */ { on, volume }) => {
     toggle.setAttribute("aria-checked", String(on));
@@ -80,16 +85,17 @@ export function soundButton() {
     class: "sound-button",
     popovertarget: "sound",
     onclick: () => {
+      fill(speech, app.profile && app.options.genie && voiceOptions());
       const box = el.getBoundingClientRect();
       panel.style.top = `${Math.round(box.bottom + 10)}px`;
-      panel.style.left = `${Math.round(Math.max(10, Math.min(box.right - 270, innerWidth - 280)))}px`;
+      panel.style.left = `${Math.round(Math.max(10, Math.min(box.right - 300, innerWidth - 310)))}px`;
     },
   });
   const show = (/** @type {{ on: boolean }} */ { on }) =>
     fill(
       el,
       icon(on ? "sound" : "mute"),
-      h("span", { class: "unseen" }, on ? "Sound is on" : "Sound is off"),
+      h("span", { class: "unseen" }, `Sound and voice. Effects are ${on ? "on" : "off"}`),
     );
   show(sound.settings);
   const stop = sound.onChange((now) => (el.isConnected ? show(now) : void stop()));
