@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import type { Commerce } from "@twiggy/commerce";
+import { catalogueCacheStats, type Commerce } from "@twiggy/commerce";
+import type { ProviderHealth } from "@twiggy/genie";
 
 export type Readiness = { status: "ready" } | { status: "starting"; waiting_for: "database" | "catalogue" };
 
@@ -9,9 +10,14 @@ const FORGET_AFTER_MS = 15_000;
 
 /**
  * `/live` says that the process answers and never uses the database, so a platform can ask often without keeping a
- * sleeping database awake. `/ready` says that orders can be taken: the database answers and the catalogue is loaded.
+ * sleeping database awake. `/genie` says how the model providers and the catalogue cache are doing. `/ready` says that
+ * orders can be taken: the database answers and the catalogue is loaded.
  */
-export function healthRoutes({ db }: Pick<Commerce, "db">, answerWithinMs = ANSWER_WITHIN_MS) {
+export function healthRoutes(
+  { db }: Pick<Commerce, "db">,
+  answerWithinMs = ANSWER_WITHIN_MS,
+  providers: () => ProviderHealth[] = () => [],
+) {
   const check = async (): Promise<Readiness> => {
     try {
       const { rows } = await db.execute<{ loaded: boolean }>(
@@ -43,6 +49,17 @@ export function healthRoutes({ db }: Pick<Commerce, "db">, answerWithinMs = ANSW
     c.header("Cache-Control", "no-store");
   });
   app.get("/live", (c) => c.json({ status: "live" }));
+  // Counted in memory since the start, for all users together. No text, user or key is part of it.
+  app.get("/genie", (c) => {
+    const known = providers();
+    // The first one that may be asked now. The default never changes by itself.
+    const active = known.find((p) => p.circuit === "closed") ?? null;
+    return c.json({
+      active_provider: active?.provider ?? null,
+      providers: known,
+      catalogue_cache: catalogueCacheStats(db),
+    });
+  });
   app.get("/ready", async (c) => {
     let timer: NodeJS.Timeout | undefined;
     const tooSlow = new Promise<Readiness>((resolve) => {

@@ -53,6 +53,8 @@ export const genieEventSchema = z.discriminatedUnion("type", [
       model_calls: z.number().int(),
       input_tokens: z.number().int(),
       output_tokens: z.number().int(),
+      /** Which model provider answered. Missing when code answered alone. */
+      provider: z.string().optional(),
       ms: z.number(),
     }),
   }),

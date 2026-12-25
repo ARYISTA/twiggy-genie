@@ -21,6 +21,14 @@ const KIND_BY_STATUS: Record<number, LlmErrorKind> = {
   429: "rate_limited",
 };
 
+/** Seconds or a date, as HTTP allows. */
+export function retryAfter(header: string | null, now = Date.now()): number | null {
+  if (!header?.trim()) return null;
+  const seconds = Number(header);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
+  return Number.isFinite(ms) ? Math.max(0, ms) : null;
+}
+
 /** Sends JSON and yields the parsed `data:` lines of the event stream. Every failure becomes an `LlmError`. */
 export async function* postForEvents(options: Post): AsyncGenerator<unknown> {
   const { provider, timeoutMs } = options;
@@ -37,14 +45,14 @@ export async function* postForEvents(options: Post): AsyncGenerator<unknown> {
     if (!response.ok) {
       const body = hide(await response.text());
       const known = options.readError?.(body) ?? {};
-      const seconds = Number(response.headers.get("retry-after") ?? NaN);
       throw new LlmError(
         provider,
         known.kind ??
           KIND_BY_STATUS[response.status] ??
           (response.status >= 500 ? "unavailable" : "bad_request"),
         `HTTP ${response.status} ${body.replace(/\s+/g, " ").slice(0, 300)}`,
-        known.retryAfterMs ?? (Number.isFinite(seconds) ? seconds * 1000 : null),
+        known.retryAfterMs ?? retryAfter(response.headers.get("retry-after")),
+        { status: response.status },
       );
     }
     if (!response.body) throw new LlmError(provider, "bad_response", "The response has no body.");

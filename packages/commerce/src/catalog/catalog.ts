@@ -15,6 +15,7 @@ import { deliveryLocation, describeLocation } from "../delivery/location.ts";
 import { CommerceError } from "../errors.ts";
 import { dishProblems, isJain } from "../policy/policy.ts";
 import { availabilityOf } from "./availability.ts";
+import { catalogueRows } from "./cache.ts";
 import { explainNoMatch } from "./no-match.ts";
 import { readQuery, splitRestaurant } from "./query.ts";
 
@@ -79,7 +80,11 @@ export async function searchRestaurants(
   rawInput: SearchInput,
 ): Promise<SearchResult> {
   const { input, understood } = readQuery(searchInputSchema.parse(rawInput));
-  const names = input.query ? await ctx.db.select({ name: restaurants.name }).from(restaurants) : [];
+  const names = input.query
+    ? await catalogueRows(ctx.db, "restaurant names", async () =>
+        ctx.db.select({ name: restaurants.name }).from(restaurants),
+      )
+    : [];
   const wanted = splitRestaurant(
     input.query ?? "",
     names.map((r) => r.name),
@@ -92,11 +97,14 @@ export async function searchRestaurants(
   const destination = city === location.city ? location : null;
 
   // A city holds about 500 dishes, so filtering here lets search use the same policy code as ordering.
-  const rows = await ctx.db
-    .select({ r: restaurants, d: dishes })
-    .from(restaurants)
-    .innerJoin(dishes, eq(dishes.restaurantId, restaurants.id))
-    .where(eq(restaurants.city, city));
+  // The city is the only condition of this query. Every filter and the user's rules follow, on each search anew.
+  const rows = await catalogueRows(ctx.db, `city ${city}`, async () =>
+    ctx.db
+      .select({ r: restaurants, d: dishes })
+      .from(restaurants)
+      .innerJoin(dishes, eq(dishes.restaurantId, restaurants.id))
+      .where(eq(restaurants.city, city)),
+  );
 
   // A restaurant's name says nothing about a dish: "Biryani Express 93" sells kathi rolls.
   const rightCuisine = (r: RestaurantRow) =>
@@ -131,11 +139,13 @@ export async function searchRestaurants(
   }
 
   const noMatch = async () => {
-    const all = await ctx.db
-      .select({ r: restaurants, d: dishes })
-      .from(restaurants)
-      .innerJoin(dishes, eq(dishes.restaurantId, restaurants.id))
-      .orderBy(asc(dishes.id));
+    const all = await catalogueRows(ctx.db, "every city", async () =>
+      ctx.db
+        .select({ r: restaurants, d: dishes })
+        .from(restaurants)
+        .innerJoin(dishes, eq(dishes.restaurantId, restaurants.id))
+        .orderBy(asc(dishes.id)),
+    );
     const candidates = all.map(({ r, d }) => {
       const dish = toDish(ctx, d, r, r.city === location.city ? location : null);
       return {
@@ -182,25 +192,32 @@ export async function searchRestaurants(
   };
 }
 
-/** The full menu. Dishes the user must not have are listed with the reasons, so they can be explained. */
 /** The name of every dish by its id, in lower case and without its size, such as "masala dosa". */
 export async function dishNames(ctx: Commerce): Promise<Map<string, string>> {
-  const rows = await ctx.db.select({ id: dishes.id, name: dishes.name }).from(dishes);
+  const rows = await catalogueRows(ctx.db, "dish names", async () =>
+    ctx.db.select({ id: dishes.id, name: dishes.name }).from(dishes),
+  );
   return new Map(rows.map((d) => [d.id, d.name.replace(/\s*\(.*/, "").toLowerCase()]));
 }
 
+/** The full menu. Dishes the user must not have are listed with the reasons, so they can be explained. */
 export async function getMenu(ctx: Commerce, userId: string, restaurantId: string): Promise<MenuResult> {
   const user = await getUser(ctx.db, userId);
-  const [row] = await ctx.db.select().from(restaurants).where(eq(restaurants.id, restaurantId));
-  if (!row) throw new CommerceError("NOT_FOUND", `There is no restaurant ${restaurantId}.`);
+  const known = await catalogueRows(ctx.db, `menu ${restaurantId}`, async () => {
+    const [row] = await ctx.db.select().from(restaurants).where(eq(restaurants.id, restaurantId));
+    if (!row) return null;
+    const menu = await ctx.db
+      .select()
+      .from(dishes)
+      .where(eq(dishes.restaurantId, row.id))
+      .orderBy(asc(dishes.id));
+    return { row, menu };
+  });
+  if (!known) throw new CommerceError("NOT_FOUND", `There is no restaurant ${restaurantId}.`);
+  const { row, menu } = known;
   const location = await deliveryLocation(ctx.db, user);
   const restaurant = toRestaurant(ctx, row, location.city);
   const delivers = restaurant.delivers_to_you;
-  const menu = await ctx.db
-    .select()
-    .from(dishes)
-    .where(eq(dishes.restaurantId, row.id))
-    .orderBy(asc(dishes.id));
   return {
     restaurant,
     deliver_to: describeLocation(location),

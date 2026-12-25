@@ -61,6 +61,29 @@ export function historyFor(turns: readonly { userText: string; messages: unknown
   });
 }
 
+const TURNS_SUMMED_UP = 10;
+const WORDS_KEPT = 100;
+/**
+ * The turns that are too old to be sent, in one line each: what the user wrote and what was done. Written by code, so it
+ * costs no model call and holds no prices, allergens or promises that could be out of date.
+ */
+export function summaryFor(turns: readonly { userText: string; trace: unknown[] }[]): string {
+  const old = turns.slice(0, -TURNS_SENT).slice(-TURNS_SUMMED_UP);
+  if (!old.length) return "";
+  const lines = old.map((t) => {
+    const text = t.userText.replace(/\s+/g, " ").trim();
+    const done = (t.trace as TraceEntry[]).filter((e) => e.ok && DONE[e.tool]).map((e) => DONE[e.tool]);
+    return `- "${text.length > WORDS_KEPT ? `${text.slice(0, WORDS_KEPT)}…` : text}"${done.length ? `: ${[...new Set(done)].join(", ")}` : ""}`;
+  });
+  return `Earlier in this chat, before the messages below, the user wrote:\n${lines.join("\n")}\nThis is only for reference and already done. Use tools for the current cart and orders.`;
+}
+const DONE: Record<string, string | undefined> = {
+  add_to_cart: "cart changed",
+  clear_cart: "cart cleared",
+  place_order: "order placed or shown again",
+  cancel_order: "order cancelled",
+};
+
 /**
  * Reserves the conversation for one message. A preview or question waiting for a yes is taken out at the same moment,
  * so it can be confirmed once at most, even if the server stops halfway.
@@ -111,6 +134,7 @@ export async function sendMessage(
           tools,
           profile,
           history: historyFor(turns),
+          summary: summaryFor(turns),
           state,
           text,
           limits,
@@ -143,6 +167,8 @@ export async function sendMessage(
           model_calls: result.calls.length,
           input_tokens: sum("inputTokens"),
           output_tokens: sum("outputTokens"),
+          // The last one, when another provider took over in the middle.
+          ...(result.calls.length && { provider: result.calls.at(-1)!.provider }),
           ms: Math.round(performance.now() - started),
         },
       });

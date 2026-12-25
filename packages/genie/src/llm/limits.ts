@@ -9,9 +9,14 @@ export type Limits = {
   retries: number;
   /** The longest wait before a retry or a free slot. A longer one fails straight away. */
   maxWaitMs: number;
+  /** Off when another provider can answer: waiting for the same timeout twice would use up the user's turn. */
+  retryTimeouts?: boolean;
 };
 
 const DAY = 86_400_000;
+
+/** Doubles with every attempt. The random part keeps many waiting users from coming back at the same moment. */
+export const backoff = (attempt: number, random = Math.random()) => 500 * 2 ** attempt * (1 + random);
 
 /** Keeps calls inside a free quota: counts requests, waits briefly when that helps, and otherwise fails clearly. */
 export function withLimits(provider: LlmProvider, limits: Limits): LlmProvider {
@@ -21,7 +26,9 @@ export function withLimits(provider: LlmProvider, limits: Limits): LlmProvider {
     try {
       await sleep(ms, undefined, signal ? { signal } : {});
     } catch {
-      throw new LlmError(provider.name, "timeout", "The turn ended while waiting for a free slot.");
+      throw new LlmError(provider.name, "timeout", "The turn ended while waiting for a free slot.", null, {
+        own: true,
+      });
     }
   };
   async function takeSlot(signal: AbortSignal | undefined) {
@@ -33,6 +40,8 @@ export function withLimits(provider: LlmProvider, limits: Limits): LlmProvider {
           provider.name,
           "quota_exhausted",
           "This server's own daily request limit is reached.",
+          null,
+          { own: true },
         );
       }
       const oldest = sent.at(-limits.requestsPerMinute);
@@ -44,7 +53,7 @@ export function withLimits(provider: LlmProvider, limits: Limits): LlmProvider {
       await wait(
         ms,
         signal,
-        new LlmError(provider.name, "rate_limited", "Too many requests this minute.", ms),
+        new LlmError(provider.name, "rate_limited", "Too many requests this minute.", ms, { own: true }),
       );
     }
   }
@@ -54,45 +63,26 @@ export function withLimits(provider: LlmProvider, limits: Limits): LlmProvider {
     async *stream(request) {
       for (let attempt = 0; ; attempt++) {
         let started = false;
-        await takeSlot(request.signal);
         try {
+          await takeSlot(request.signal);
           for await (const event of provider.stream(request)) {
             started = true;
-            yield event;
+            yield event.type === "finish"
+              ? { ...event, report: { ...event.report, retries: attempt } }
+              : event;
           }
           return;
         } catch (error) {
-          if (!(error instanceof LlmError) || !error.temporary || attempt >= limits.retries) throw error;
-          await wait(error.retryAfterMs ?? 1000 * 2 ** attempt, request.signal, error);
-          if (started) yield { type: "restart", reason: error.kind };
-        }
-      }
-    },
-  };
-}
-
-/**
- * Asks the next provider when one fails. Only the model call is repeated. Tools that already ran are in the messages
- * with their results, so no action is repeated.
- */
-export function withFallback(providers: readonly [LlmProvider, ...LlmProvider[]]): LlmProvider {
-  const [first] = providers;
-  return {
-    name: first.name,
-    model: first.model,
-    async *stream(request) {
-      for (const [i, provider] of providers.entries()) {
-        let started = false;
-        try {
-          for await (const event of provider.stream(request)) {
-            started = true;
-            yield event;
-          }
-          return;
-        } catch (error) {
-          if (!(error instanceof LlmError) || i === providers.length - 1 || request.signal?.aborted)
-            throw error;
-          console.warn(`${error.message}. Trying ${providers[i + 1]!.name}.`);
+          if (!(error instanceof LlmError)) throw error;
+          error.retries = attempt;
+          const again =
+            error.temporary &&
+            !error.own &&
+            attempt < limits.retries &&
+            !request.signal?.aborted &&
+            (error.kind !== "timeout" || (limits.retryTimeouts ?? true));
+          if (!again) throw error;
+          await wait(error.retryAfterMs ?? backoff(attempt), request.signal, error);
           if (started) yield { type: "restart", reason: error.kind };
         }
       }

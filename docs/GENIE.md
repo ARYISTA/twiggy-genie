@@ -118,7 +118,7 @@ Each `data:` line is one JSON object, defined in
 | `text`                     | The checked reply, in one piece                            |
 | `restart`                  | Not sent at present, because unchecked text is never shown |
 | `tool_call`, `tool_result` | The visible trace                                          |
-| `done`                     | The complete reply, the outcome, tokens and time           |
+| `done`                     | The complete reply, the outcome, provider, tokens and time |
 | `error`                    | The message could not be answered                          |
 
 ## Model providers
@@ -136,12 +136,52 @@ Each `data:` line is one JSON object, defined in
 About the real APIs:
 
 - NVIDIA's API reference does not list a `tools` field, but tool calling worked in the smoke test.
-- Google's documentation does not confirm the marker used to continue a conversation that another provider started. This is still untested with the real API.
+- Google's documentation does not confirm the marker used to continue a conversation that another provider started. It
+  worked with the real API on 2026-12-25: NVIDIA searched and filled the cart, then Gemini made the preview.
 
-Limits: a request may take 45 seconds and is repeated once after a temporary error. Without `LLM_FALLBACK_PROVIDER`, Genie
-never uses another provider. Whether a key is free is decided by the provider's account, not by this code.
+Whether a key is free is decided by the provider's account, not by this code.
 
 Add a provider by writing one adapter for `LlmProvider` in `packages/genie/src/llm`. The agent does not change.
+
+## When a provider fails
+
+With `LLM_PROVIDER=nvidia` and `LLM_FALLBACK_PROVIDER=gemini`, NVIDIA is asked first and Gemini answers while NVIDIA fails.
+Nobody has to switch. Without `LLM_FALLBACK_PROVIDER`, Genie never uses another provider.
+
+| What happens                                       | Repeated at the same provider                | Then                                          |
+| -------------------------------------------------- | -------------------------------------------- | --------------------------------------------- |
+| 429, 5xx, network error, model not available       | Once, after 0.5 to 1 second or `Retry-After` | The other provider                            |
+| A `Retry-After` longer than 2 seconds              | No                                           | The other provider; this one rests so long    |
+| Timeout                                            | No                                           | The other provider                            |
+| Quota used up                                      | No                                           | The other provider; this one rests 10 minutes |
+| 401 or 403: the key is wrong                       | No                                           | The same, and an error in the log             |
+| 400: the request is refused, or an unusable answer | No                                           | The other provider, for this message only     |
+
+- **Circuit breaker.** After `LLM_BREAKER_FAILURES` failures in a row, a provider is not asked for
+  `LLM_BREAKER_RECOVERY_SECONDS`. Then one request tries it. If that fails, the pause doubles, up to 10 minutes.
+- **One message, one direction.** A provider that failed is asked again for the same message only if the other one fails too.
+  The next message starts with NVIDIA again, unless its circuit is open.
+- **Nothing is done twice.** The other provider gets the same conversation with the results of all tools that already ran.
+  If it still tries to add a dish that is already in the cart from this message, code refuses. `place_order` is never
+  offered to any model, so consent works the same with both.
+- **No mixed answers.** Half an answer is thrown away. Text is only sent after it is complete and checked.
+- **Both fail.** Genie says so, shows the cart if this message changed it, and "Edit this message" brings the text back.
+  Nothing is sent again by itself.
+
+Every model request writes one JSON line to the log: provider, time, repeats, tokens, circuit, kind of error and why another
+provider was used. It holds no message, address or key. `GET /health/genie` shows the totals.
+
+## What a model request holds
+
+- Tool definitions without fields that code sets, and without schema details that the server checks anyway.
+- The last 8 turns. Up to 10 older ones become one line each, written by code: the user's words and what was done.
+- A lookup that was repeated is sent once. When a request would pass `LLM_INPUT_TOKEN_BUDGET`, old lookups leave first,
+  then old turns. Lookups are left out whole and never shortened, so an allergen cannot get lost from a dish that is shown.
+- The user's diet, allergies and budget are in every request. The server applies them whatever a model has read.
+
+Gemini's context cache is not used. [Google's prices](https://aistudio.google.com/docs/pricing) list explicit caching as not
+available on the free plan, and [implicit caching](https://aistudio.google.com/docs/caching) needs at least 4,096 tokens, more
+than the part of a request that stays the same here. Cached tokens are counted if Google reports any.
 
 ## Limits of this version
 
@@ -152,4 +192,6 @@ Add a provider by writing one adapter for `LlmProvider` in `packages/genie/src/l
 - Corrections and notes that code adds, such as the allergen note, are in English in every language.
 - How well the model writes Hindi and Hinglish was not measured: the evaluation is in English, with one Hinglish case.
 - The reply appears at once and not word by word, because it is checked first.
-- Request limits are counted in memory, so they start again when the server restarts.
+- Request limits, circuits and totals are counted in memory, so they start again when the server restarts.
+- Tokens are estimated from the text before sending, because neither provider's tokenizer runs here. The estimate is meant
+  to be a little too high. The log and `done` show the numbers that the provider reported.

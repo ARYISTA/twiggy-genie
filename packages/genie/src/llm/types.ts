@@ -22,6 +22,8 @@ export type LlmRequest = {
   tools: readonly ToolDefinition[];
   maxOutputTokens: number;
   signal?: AbortSignal;
+  /** Providers that failed while answering the same user message, and why. The router fills it for later steps. */
+  gaveUp?: Map<string, LlmErrorKind | "circuit_open">;
 };
 
 export type CallReport = {
@@ -35,6 +37,10 @@ export type CallReport = {
   inputTokens: number;
   /** Includes reasoning tokens, which providers bill as output. */
   outputTokens: number;
+  /** Input tokens that the provider had cached, if it says so. */
+  cachedTokens?: number;
+  /** Temporary failures of the same provider before this answer. */
+  retries?: number;
 };
 
 export type LlmEvent =
@@ -74,11 +80,25 @@ export class LlmError extends Error {
   readonly provider: string;
   readonly kind: LlmErrorKind;
   readonly retryAfterMs: number | null;
-  constructor(provider: string, kind: LlmErrorKind, message: string, retryAfterMs: number | null = null) {
+  /** The HTTP status, if the provider answered with one. */
+  readonly status: number | null;
+  /** This server's own request limit stopped the call, so the provider is not to blame. */
+  readonly own: boolean;
+  /** Repeats that were made before giving up. */
+  retries = 0;
+  constructor(
+    provider: string,
+    kind: LlmErrorKind,
+    message: string,
+    retryAfterMs: number | null = null,
+    { status = null, own = false }: { status?: number | null; own?: boolean } = {},
+  ) {
     super(`${provider}: ${message}`);
     this.provider = provider;
     this.kind = kind;
     this.retryAfterMs = retryAfterMs;
+    this.status = status;
+    this.own = own;
   }
   get temporary() {
     return this.kind === "rate_limited" || this.kind === "timeout" || this.kind === "unavailable";

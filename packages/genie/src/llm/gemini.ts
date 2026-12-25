@@ -43,6 +43,7 @@ const chunkSchema = z.object({
       promptTokenCount: z.number().default(0),
       candidatesTokenCount: z.number().default(0),
       thoughtsTokenCount: z.number().default(0),
+      cachedContentTokenCount: z.number().default(0),
     })
     .optional(),
 });
@@ -107,7 +108,7 @@ export function geminiProvider(options: GeminiOptions): LlmProvider {
       let firstTokenMs: number | null = null;
       let finishReason: string | null = null;
       let servedModel: string | null = null;
-      let usage = { inputTokens: 0, outputTokens: 0 };
+      let usage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 };
 
       const events = postForEvents({
         provider: NAME,
@@ -146,6 +147,7 @@ export function geminiProvider(options: GeminiOptions): LlmProvider {
           usage = {
             inputTokens: u.promptTokenCount,
             outputTokens: u.candidatesTokenCount + u.thoughtsTokenCount,
+            cachedTokens: u.cachedContentTokenCount,
           };
         }
         const candidate = chunk.candidates[0];

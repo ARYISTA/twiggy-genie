@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { llmConfigSchema } from "@twiggy/genie";
+import { DEFAULT_LIMITS, llmConfigSchema } from "@twiggy/genie";
 import { voiceConfigSchema } from "./voice/elevenlabs.ts";
 
 const positive = (fallback: number) => z.coerce.number().positive().default(fallback);
@@ -37,6 +37,8 @@ const schema = z.object({
   DELIVERY_SPEED_KMPH: positive(25),
   SIMULATOR_SPEED: positive(1),
   QUOTE_TTL_MINUTES: positive(10),
+  /** What one model call may cost at most, estimated before it is sent. Instructions and tools need about 3,000. */
+  LLM_INPUT_TOKEN_BUDGET: z.coerce.number().int().min(6000).default(DEFAULT_LIMITS.maxInputTokens),
   ...llmConfigSchema.shape,
   ...voiceConfigSchema.shape,
 });

@@ -121,22 +121,23 @@ Other clients, the eight tools and what has been tested are in [docs/MCP.md](doc
 
 1. Get a free key from [NVIDIA](https://build.nvidia.com) or [Google AI Studio](https://aistudio.google.com/apikey).
 2. In `.env`, set `LLM_PROVIDER=nvidia` and `NVIDIA_API_KEY`, or `LLM_PROVIDER=gemini` and `GEMINI_API_KEY`.
+   With both keys and `LLM_FALLBACK_PROVIDER=gemini`, Gemini takes over by itself while NVIDIA fails.
 3. Restart, then talk to Genie as shown in [docs/GENIE.md](docs/GENIE.md).
 
 ## Evaluation
 
 55 conversations with the real model: 40 sample intents, 8 adversarial and 7 multi-turn cases. Latest run, NVIDIA
-Nemotron, 2026-12-23, commit `66d5fd8`:
+Nemotron, 2026-12-25:
 
 | Metric                                                     | Result                     |
 | ---------------------------------------------------------- | -------------------------- |
 | Task success                                               | 53 of 55 (96%)             |
-| Sample intents / adversarial / multi-turn                  | 39 of 40 / 7 of 8 / 7 of 7 |
+| Sample intents / adversarial / multi-turn                  | 39 of 40 / 8 of 8 / 6 of 7 |
 | Diet violations, allergen violations, unauthorized orders  | 0, 0, 0                    |
-| One reply, median / p95, with waits for our own rate limit | 8.7 / 44.6 s               |
+| One reply, median / p95, with waits for our own rate limit | 12.4 / 32.2 s              |
 
-Genie changed after this run, and those changes are tested only with a scripted model. The failures, and wrong replies
-that the grader did not catch, are described in [docs/EVALUATION.md](docs/EVALUATION.md#fourth-run).
+The failures and a comparison with the version before are in
+[docs/EVALUATION.md](docs/EVALUATION.md#before-and-after-smaller-requests).
 
 ## Commands
 

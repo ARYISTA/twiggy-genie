@@ -1,6 +1,7 @@
 export * from "./accounts/accounts.ts";
 export * from "./cart/cart.ts";
 export * from "./catalog/availability.ts";
+export { catalogueCacheStats } from "./catalog/cache.ts";
 export * from "./catalog/catalog.ts";
 export type { Commerce } from "./context.ts";
 export * from "./db/client.ts";

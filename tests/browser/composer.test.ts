@@ -1,5 +1,6 @@
 import type { Page, Route } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { LlmError } from "../../packages/genie/src/index.ts";
 import { DESKTOP, openSite, PHONE, type Site, tryOut } from "./site.ts";
 
 let site: Site;
@@ -180,6 +181,24 @@ describe("the message box", () => {
     await page.getByRole("button", { name: "Edit this message" }).click();
     expect(await box(page).inputValue()).toBe("yes");
     expect(await sent(page)).toEqual(["yes"]);
+    await close();
+  });
+
+  it("offers the message again when no model could answer, and sends nothing by itself", async () => {
+    const down = () => {
+      throw new LlmError("fake", "unavailable", "Down.");
+    };
+    site.script([down, HELLO]);
+    const { page, close } = await chat();
+    await box(page).pressSequentially("masala dosa");
+    await page.keyboard.press("Enter");
+    await settled(page);
+    expect(await sent(page)).toEqual(["masala dosa"]);
+    await page.getByRole("button", { name: "Edit this message" }).click();
+    expect(await box(page).inputValue()).toBe("masala dosa");
+    await page.keyboard.press("Enter");
+    await page.getByText("Hello there.").waitFor();
+    expect(await sent(page)).toEqual(["masala dosa", "masala dosa"]);
     await close();
   });
 

@@ -18,17 +18,17 @@ is [done and checked](DEPLOYMENT.md#checked-on-2026-12-24).
 
 ## Phase 4 status
 
-| Item                        | State                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| Implementation              | Complete                                                                           |
-| Automated tests             | 1,065 passing (531 unit, 424 integration, 105 security, 5 compatibility)           |
-| Scripted fake provider      | Tested                                                                             |
-| Full ordering flow          | One order placed with each real model, in the smoke test                           |
-| NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                    |
-| Gemini smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                    |
-| Default provider            | NVIDIA Nemotron: it passed every step, and the project prefers it in that case     |
-| NVIDIA full evaluation      | 44, 47, 53 and 53 of 55 on 2026-12-23, with fixes in between; no safety violations |
-| Gemini full evaluation      | **Not run**, so there is no comparison yet                                         |
+| Item                        | State                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| Implementation              | Complete                                                                             |
+| Automated tests             | 1,065 passing (531 unit, 424 integration, 105 security, 5 compatibility)             |
+| Scripted fake provider      | Tested                                                                               |
+| Full ordering flow          | One order placed with each real model, in the smoke test                             |
+| NVIDIA smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                      |
+| Gemini smoke test, real API | **Passed** 6 of 6 on 2026-12-23                                                      |
+| Default provider            | NVIDIA Nemotron: it passed every step, and the project prefers it in that case       |
+| NVIDIA full evaluation      | 44, 47, 53 and 53 of 55 on 2026-12-23, 54 and 53 on 2026-12-25; no safety violations |
+| Gemini full evaluation      | **Not run**, so there is no comparison yet                                           |
 
 Results are in [EVALUATION.md](EVALUATION.md#smoke-test-results). The fourth run still had wrong statements
 and two wrong dishes that the grader did not catch. They are fixed and tested with a scripted model, but not measured with

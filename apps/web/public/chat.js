@@ -396,6 +396,20 @@ export async function send(/** @type {string} */ raw) {
   let refused = false;
   /** The complete reply, as the server has checked it. */
   let reply = "";
+  const editAgain = () =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: "again",
+        onclick: (/** @type {any} */ click) => {
+          click.currentTarget.remove();
+          putBack(message);
+          $("text").focus();
+        },
+      },
+      "Edit this message",
+    );
   try {
     // Asked before sending, because a message is sent only once.
     if (Date.now() - app.lastAnswer > MAY_SLEEP_AFTER_MS) {
@@ -435,7 +449,8 @@ export async function send(/** @type {string} */ raw) {
       } else if (event.type === "restart") streamed = "";
       else if (event.type === "done") {
         reply = event.reply;
-        fill(text, ...rich(event.reply));
+        // Never sent again by itself: the reply says what was already done.
+        fill(text, ...rich(event.reply), event.outcome === "model_failed" && editAgain());
         waiting =
           event.outcome === "awaiting_confirmation"
             ? "order"
@@ -444,6 +459,7 @@ export async function send(/** @type {string} */ raw) {
               : null;
         placed = event.outcome === "order_placed";
         if (placed) feel("celebrate", "Order placed", 6000);
+        else if (event.outcome === "model_failed") feel("help", "I need a hand", 8000);
         else if (refused && !waiting) feel("confused", "That did not work out", 6000);
         else feel("idle");
       } else if (event.type === "error") throw new ApiError(500, event.error.code, event.error.message);
@@ -464,20 +480,7 @@ export async function send(/** @type {string} */ raw) {
       h("p", { class: "error" }, messageOf(e)),
       lost &&
         h("p", null, "Your cart and orders on this page are up to date. Check them before you try again."),
-      again &&
-        h(
-          "button",
-          {
-            type: "button",
-            class: "again",
-            onclick: (/** @type {any} */ click) => {
-              click.currentTarget.remove();
-              putBack(message);
-              $("text").focus();
-            },
-          },
-          "Edit this message",
-        ),
+      again && editAgain(),
     );
     // The message was refused before Genie read it, so it can be sent again. Newer words in the box stay as they are.
     if (!again) putBack(message);

@@ -61,9 +61,11 @@ import {
   type CallReport,
   LlmError,
   type LlmProvider,
+  type LlmRequest,
   type Message,
   type ToolCall,
 } from "./llm/types.ts";
+import { fitRequest, slimSchema } from "./llm/tokens.ts";
 import { type AgentProfile, systemPrompt } from "./prompt.ts";
 import {
   LANGUAGE_NOTES,
@@ -79,14 +81,27 @@ import { readable } from "./roman.js";
 import type { ToolDefinition } from "./llm/types.ts";
 import type { ToolOutcome, ToolSession } from "./tools.ts";
 
-export type AgentLimits = { maxSteps: number; maxOutputTokens: number; turnTimeoutMs: number };
-export const DEFAULT_LIMITS: AgentLimits = { maxSteps: 8, maxOutputTokens: 1024, turnTimeoutMs: 120_000 };
+export type AgentLimits = {
+  maxSteps: number;
+  maxOutputTokens: number;
+  /** For one model call, estimated before it is sent. */
+  maxInputTokens: number;
+  turnTimeoutMs: number;
+};
+export const DEFAULT_LIMITS: AgentLimits = {
+  maxSteps: 8,
+  maxOutputTokens: 1024,
+  maxInputTokens: 12_000,
+  turnTimeoutMs: 120_000,
+};
 
 export type Turn = {
   provider: LlmProvider;
   tools: ToolSession;
   profile: AgentProfile;
   history: readonly Message[];
+  /** What was said and done before `history`, for the model only. */
+  summary?: string;
   state: schema.ConversationState;
   text: string;
   limits?: AgentLimits;
@@ -133,10 +148,24 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const without = (value: Record<string, unknown>, keys: string[]) =>
   Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
-const forModel = (t: ToolDefinition): ToolDefinition =>
-  t.name === "add_to_cart" && isObject(t.inputSchema.properties)
-    ? { ...t, inputSchema: { ...t.inputSchema, properties: without(t.inputSchema.properties, CODE_ONLY) } }
-    : t;
+/** Code sets the number of search results, and the model never sees the ids of addresses. */
+const HIDDEN: Record<string, string[] | undefined> = {
+  add_to_cart: CODE_ONLY,
+  search_restaurants: ["limit"],
+  preview_order: ["address_id"],
+};
+/** What the model is told about a tool. The MCP contract stays as it is, and the server checks every argument against it. */
+const forModel = (t: ToolDefinition): ToolDefinition => {
+  const schema = slimSchema(t.inputSchema);
+  const hidden = HIDDEN[t.name];
+  return {
+    ...t,
+    inputSchema:
+      hidden && isObject(schema.properties)
+        ? { ...schema, properties: without(schema.properties, hidden) }
+        : schema,
+  };
+};
 const lower = (a: unknown, b: number | null) =>
   typeof a === "number" ? Math.min(a, b ?? a) : (b ?? undefined);
 
@@ -601,6 +630,11 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       return reject("The user did not ask to cancel. Ask them first.");
     }
     const args = limited(call.name, call.arguments);
+    if (doneBeforeSwitch(call.name, args)) {
+      return reject(
+        'This dish is already in the cart, and its result is above. To change its quantity, use mode "set". Otherwise go on with preview_order.',
+      );
+    }
     if (call.name === "preview_order" && leaving) {
       return reject(
         "The cart would be empty. Add the new dish first, or tell the user that the cart is empty.",
@@ -643,6 +677,15 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     }
     return added;
   }
+
+  /**
+   * A model that takes over in the middle of a message sees what was done, but may still begin again. Adding the same
+   * dish twice would then double it.
+   */
+  const doneBeforeSwitch = (tool: string, args: Record<string, unknown>) =>
+    tool === "add_to_cart" && args.mode !== "set" && addedBeforeSwitch.has(String(args.dish_id));
+  const added = new Set<string>();
+  let addedBeforeSwitch = new Set<string>();
 
   /** The arguments of the last `add_to_cart`, which a yes to a cart replacement repeats. */
   let sentToCart: Record<string, unknown> = {};
@@ -775,23 +818,37 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   };
 
   const signal = AbortSignal.timeout(limits.turnTimeoutMs);
+  const gaveUp: LlmRequest["gaveUp"] = new Map();
   try {
     for (let step = 0; step < limits.maxSteps; step++) {
+      const system = systemPrompt(turn.profile, state, [
+        ...(LANGUAGE_NOTES[lang] ? [LANGUAGE_NOTES[lang]] : []),
+        ...notes,
+        ...(lookups.closed
+          ? [
+              "No more lookups in this message. Act on what you found, or tell the user why it is not possible.",
+            ]
+          : []),
+      ]);
+      const tools = lookups.closed ? offered.filter((t) => !LOOKUP_TOOLS.includes(t.name)) : offered;
+      const { messages: fitting } = fitRequest({
+        system,
+        tools,
+        history: turn.history,
+        current: messages,
+        ...(turn.summary && { summary: turn.summary }),
+        maxInputTokens: limits.maxInputTokens,
+      });
       const answer = await askModel(turn.provider, {
-        system: systemPrompt(turn.profile, state, [
-          ...(LANGUAGE_NOTES[lang] ? [LANGUAGE_NOTES[lang]] : []),
-          ...notes,
-          ...(lookups.closed
-            ? [
-                "No more lookups in this message. Act on what you found, or tell the user why it is not possible.",
-              ]
-            : []),
-        ]),
-        messages: [...turn.history, ...messages],
-        tools: lookups.closed ? offered.filter((t) => !LOOKUP_TOOLS.includes(t.name)) : offered,
+        system,
+        messages: fitting,
+        tools,
         maxOutputTokens: limits.maxOutputTokens,
         signal,
+        gaveUp,
       });
+      const before = calls.at(-1)?.provider;
+      if (before && before !== answer.report.provider) addedBeforeSwitch = new Set(added);
       calls.push(answer.report);
       const { message, stop } = answer;
       if (stop === "blocked" || (!message.toolCalls.length && !message.text.trim())) {
@@ -834,6 +891,8 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
         if (!outcome.ok && outcome.error.code === "CART_HAS_OTHER_RESTAURANT") {
           replace = { args: without(sentToCart, CODE_ONLY), details: outcome.error.details };
         }
+        if (outcome.ok && call.name === "add_to_cart" && isObject(call.arguments))
+          added.add(String(call.arguments.dish_id));
         const previewed = outcome.ok && call.name === "preview_order";
         if (previewed) preview = outcome.result as unknown as Preview;
         messages.push({
@@ -854,8 +913,12 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     }
   } catch (error) {
     if (!(error instanceof LlmError)) throw error;
-    console.warn(error.message);
-    return finish("model_failed", LINES.modelFailed[lang], { failure: error });
+    // The provider's own message can repeat what the user wrote, so only the kind is logged.
+    console.warn(`Genie could not answer: ${error.provider} ${error.kind}.`);
+    // The user must know what was already done, or sending the message again would do it twice.
+    const changed = did("added") || did("removed");
+    const cart = changed ? `\n\n${await cartNow(true)}` : "";
+    return finish("model_failed", LINES.modelFailed[lang] + cart, { failure: error });
   }
   return swapped ? showCart("") : finish("step_limit", explained());
 }

@@ -131,7 +131,7 @@ describe("when the model fails", () => {
       { calls: [preview] },
     ]);
     const failed = await c.say("a dosa");
-    expect(failed).toMatchObject({ outcome: "model_failed", tools: ["add_to_cart"] });
+    expect(failed).toMatchObject({ outcome: "model_failed", tools: ["add_to_cart", "view_cart"] });
     expect(failed.reply).toContain("Nothing was ordered");
     expect((await c.cart()).items).toHaveLength(1);
     expect((await c.say("try again")).outcome).toBe("awaiting_confirmation");

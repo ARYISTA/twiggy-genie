@@ -13,7 +13,7 @@ Web app and API clients ───────────────► /api/* 
 
 | Decision                                               | Reason                                                                                                  |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| One Node.js process with modules                       | Simple to run and deploy; no queue, cache or extra service                                              |
+| One Node.js process with modules                       | Simple to run and deploy; no queue, cache server or extra service                                       |
 | Rules only in `packages/commerce`                      | REST, MCP and Genie cannot apply different rules                                                        |
 | Genie uses the MCP endpoint with the user's token      | It gets the same contract and limits as Claude or Cursor. Requests go to the handler inside the process |
 | Two model providers behind one interface               | Free quotas differ and models disappear; the agent does not know which one answers                      |
@@ -135,6 +135,14 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 - After 4 quiet minutes the page asks `/health/ready` before it sends a message, so a sleeping server gets it once.
 - The fonts and Motion are served by this server. The page loads nothing from other sites.
 - Text is always set as text, never as HTML. The token is in `sessionStorage` and ends with the tab.
+
+## Model providers and saved work
+
+- `router.ts` in `packages/genie/src/llm` chooses the provider for each model request. The agent asks it as if it were one
+  provider and runs every tool itself, so a change of provider never runs a tool again. Details: [GENIE.md](docs/GENIE.md#when-a-provider-fails).
+- `catalog/cache.ts` in `packages/commerce` keeps catalogue rows in memory, by city and query. They are the same for
+  everyone: diet, allergies, budget and address are applied afterwards, for each request. Every use first asks the database
+  whether a restaurant or dish has changed. Carts, previews and orders never read from it.
 
 ## Start and failures
 

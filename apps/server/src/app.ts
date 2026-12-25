@@ -3,7 +3,7 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { type Commerce, CommerceError } from "@twiggy/commerce";
-import type { LlmProvider } from "@twiggy/genie";
+import type { AgentLimits, LlmProvider, RoutedProvider } from "@twiggy/genie";
 import { type ApiEnv, requireUser } from "./api/middleware/auth.ts";
 import { handleError } from "./api/middleware/errors.ts";
 import { rateLimit } from "./api/middleware/rate-limit.ts";
@@ -35,12 +35,16 @@ type Options = {
   /** Host names this server answers to on /mcp, without ports. */
   allowedHosts: string[];
   /** The language model behind Genie. Without one, the rest of the server still works. */
-  llm?: LlmProvider | null;
+  llm?: LlmProvider | RoutedProvider | null;
+  genieLimits?: AgentLimits;
   /** Speech from an outside service. Without one, the browser's own speech is used. */
   voice?: VoiceService | null;
 };
 
-export function createApp(ctx: Commerce, { clientKey, allowedHosts, llm, voice = null }: Options) {
+export function createApp(
+  ctx: Commerce,
+  { clientKey, allowedHosts, llm, genieLimits, voice = null }: Options,
+) {
   const app = new Hono();
   app.onError(handleError);
   app.notFound((c) => handleError(new CommerceError("NOT_FOUND", "There is nothing at this address."), c));
@@ -59,7 +63,7 @@ export function createApp(ctx: Commerce, { clientKey, allowedHosts, llm, voice =
     return c.json({ status: "ok" });
   });
 
-  app.route("/health", healthRoutes(ctx));
+  app.route("/health", healthRoutes(ctx, undefined, llm && "health" in llm ? () => llm.health() : undefined));
 
   app.route("/", webRoutes(voice?.liveOrigin));
   app.route("/api/options", optionRoutes(ctx, Boolean(llm), voice));
@@ -88,7 +92,10 @@ export function createApp(ctx: Commerce, { clientKey, allowedHosts, llm, voice =
     ["/api/restaurants", restaurantRoutes(ctx)],
     ["/api/cart", cartRoutes(ctx)],
     ["/api/orders", orderRoutes(ctx)],
-    ["/api/genie", genieRoutes(llm ? { ctx, provider: llm, mcp } : null)],
+    [
+      "/api/genie",
+      genieRoutes(llm ? { ctx, provider: llm, mcp, ...(genieLimits && { limits: genieLimits }) } : null),
+    ],
     ["/api/voice", voiceRoutes(voice)],
   ] as const) {
     // This pattern also matches the bare path.

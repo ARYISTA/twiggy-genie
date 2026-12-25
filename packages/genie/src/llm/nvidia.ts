@@ -91,7 +91,13 @@ export function nvidiaProvider(options: NvidiaOptions): LlmProvider {
         secret: apiKey,
         timeoutMs: options.timeoutMs ?? 45_000,
         signal: request.signal,
-        readError: (body) => (/credit|quota/i.test(body) ? { kind: "quota_exhausted" } : {}),
+        readError: (body) =>
+          /credit|quota/i.test(body)
+            ? { kind: "quota_exhausted" }
+            : // NVIDIA answers with HTTP 400 while a model is being restarted.
+              /DEGRADED function|cannot be invoked/i.test(body)
+              ? { kind: "unavailable" }
+              : {},
         body: {
           model,
           messages: [{ role: "system", content: request.system }, ...request.messages.map(toChatMessage)],
