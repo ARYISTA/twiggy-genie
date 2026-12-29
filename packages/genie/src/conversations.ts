@@ -1,4 +1,5 @@
-import { and, asc, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import type { GenieEvent, TraceEntry } from "@twiggy/contracts";
 import { clearCart, type Commerce, CommerceError, dishNames, getProfile, schema } from "@twiggy/commerce";
 import { type AgentLimits, DEFAULT_LIMITS, runTurn, type TurnResult } from "./agent.ts";
@@ -27,22 +28,32 @@ export async function createConversation(ctx: Commerce, userId: string): Promise
 const owned = (userId: string, id: string) => and(eq(conversations.id, id), eq(conversations.userId, userId));
 const notFound = () => new CommerceError("NOT_FOUND", "You have no conversation with this id.");
 
-const turnsOf = (ctx: Commerce, id: string) =>
-  ctx.db
+const turnsOf = (db: Pick<Commerce["db"], "select">, id: string) =>
+  db
     .select()
     .from(conversationTurns)
     .where(eq(conversationTurns.conversationId, id))
     .orderBy(asc(conversationTurns.position));
 
 export async function getConversation(ctx: Commerce, userId: string, id: string) {
-  const [row] = await ctx.db.select().from(conversations).where(owned(userId, id));
-  if (!row) throw notFound();
-  const turns = await turnsOf(ctx, id);
+  // One snapshot, so that an answer stored in between is not missing or shown as pending too.
+  const [row, turns] = await ctx.db.transaction(
+    async (tx) => {
+      const [found] = await tx.select().from(conversations).where(owned(userId, id));
+      if (!found) throw notFound();
+      return [found, await turnsOf(tx, id)] as const;
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+  const { answering } = row.state;
   return {
     conversation_id: id,
     awaiting_confirmation: row.state.pending !== null,
     awaiting_cart_replacement: Boolean(row.state.replacement),
     awaiting_cancellation: Boolean(row.state.cancellation),
+    pending_message: answering
+      ? { text: answering.text, interrupted: !row.busyUntil || row.busyUntil <= ctx.now() }
+      : null,
     turns: turns.map((t) => ({ user: t.userText, reply: t.reply, trace: t.trace as TraceEntry[] })),
   };
 }
@@ -85,11 +96,15 @@ const DONE: Record<string, string | undefined> = {
   cancel_order: "order cancelled",
 };
 
+/** After a crash, the chat is locked for at most this long. */
+const LOCK_MS = 30_000;
+const RENEW_EVERY_MS = 10_000;
+
 /**
  * Reserves the conversation for one message. A preview or question waiting for a yes is taken out at the same moment,
  * so it can be confirmed once at most, even if the server stops halfway.
  */
-async function claim(ctx: Commerce, userId: string, id: string, limits: AgentLimits) {
+async function claim(ctx: Commerce, userId: string, id: string, text: string) {
   return ctx.db.transaction(async (tx) => {
     const [row] = await tx.select().from(conversations).where(owned(userId, id)).for("update");
     if (!row) throw notFound();
@@ -97,14 +112,31 @@ async function claim(ctx: Commerce, userId: string, id: string, limits: AgentLim
     if (row.busyUntil && row.busyUntil > now) {
       throw new CommerceError("CONVERSATION_BUSY", "Genie is still answering your last message.");
     }
-    // Longer than a turn can take, so only a crash leaves it to expire.
-    const busyUntil = new Date(now.getTime() + limits.turnTimeoutMs + 60_000);
+    const answering = { id: randomUUID(), text };
     await tx
       .update(conversations)
-      .set({ busyUntil, state: { ...row.state, pending: null, replacement: null } })
+      .set({
+        busyUntil: new Date(now.getTime() + LOCK_MS),
+        state: { ...row.state, pending: null, replacement: null, cancellation: null, answering },
+      })
       .where(eq(conversations.id, id));
-    return { state: row.state, busyUntil };
+    return { state: row.state, answerId: answering.id };
   });
+}
+
+/** Keeps the lock while the answer is made. It stops by itself when a turn takes longer than it can. */
+function keepLocked(ctx: Commerce, mine: SQL | undefined, limits: AgentLimits): () => void {
+  const end = performance.now() + limits.turnTimeoutMs + 60_000;
+  const timer = setInterval(() => {
+    if (performance.now() > end) return clearInterval(timer);
+    ctx.db
+      .update(conversations)
+      .set({ busyUntil: new Date(ctx.now().getTime() + LOCK_MS) })
+      .where(mine)
+      // The next renewal may work. If none does, the lock expires.
+      .catch(() => console.warn("A chat's lock could not be renewed."));
+  }, RENEW_EVERY_MS);
+  return () => clearInterval(timer);
 }
 
 export type IncomingMessage = { userId: string; token: string; conversationId: string; text: string };
@@ -116,14 +148,19 @@ export async function sendMessage(
 ): Promise<(emit: (event: GenieEvent) => void) => Promise<TurnResult>> {
   const { ctx, provider } = genie;
   const limits = genie.limits ?? DEFAULT_LIMITS;
-  const { state, busyUntil } = await claim(ctx, userId, conversationId, limits);
-  const mine = and(eq(conversations.id, conversationId), eq(conversations.busyUntil, busyUntil));
+  const { state, answerId } = await claim(ctx, userId, conversationId, text);
+  // Not true any more once another message has taken over an expired lock.
+  const mine = and(
+    eq(conversations.id, conversationId),
+    sql`${conversations.state} -> 'answering' ->> 'id' = ${answerId}`,
+  );
+  const unlock = keepLocked(ctx, mine, limits);
 
   return async (emit) => {
     const started = performance.now();
     try {
       const [turns, profile, names, tools] = await Promise.all([
-        turnsOf(ctx, conversationId),
+        turnsOf(ctx.db, conversationId),
         getProfile(ctx, userId),
         dishNames(ctx),
         openTools(genie.mcp, token),
@@ -148,6 +185,17 @@ export async function sendMessage(
         await tools.close();
       }
       await ctx.db.transaction(async (tx) => {
+        const stored = await tx
+          .update(conversations)
+          .set({ state: result.state, busyUntil: null })
+          .where(mine)
+          .returning({ id: conversations.id });
+        if (!stored.length) {
+          throw new CommerceError(
+            "CONVERSATION_BUSY",
+            "This answer took too long, and the chat went on without it.",
+          );
+        }
         await tx.insert(conversationTurns).values({
           conversationId,
           position: turns.length,
@@ -157,7 +205,6 @@ export async function sendMessage(
           trace: result.trace,
           createdAt: ctx.now(),
         });
-        await tx.update(conversations).set({ state: result.state, busyUntil: null }).where(mine);
       });
       const sum = (key: "inputTokens" | "outputTokens") => result.calls.reduce((n, c) => n + c[key], 0);
       emit({
@@ -175,8 +222,11 @@ export async function sendMessage(
       });
       return result;
     } catch (error) {
+      // The message stays in the state, so that the page can show it as interrupted.
       await ctx.db.update(conversations).set({ busyUntil: null }).where(mine);
       throw error;
+    } finally {
+      unlock();
     }
   };
 }

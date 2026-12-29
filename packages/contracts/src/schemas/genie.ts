@@ -22,6 +22,8 @@ export const conversationSchema = z.object({
   awaiting_cart_replacement: z.boolean(),
   /** True when the last reply asked whether to cancel an order. */
   awaiting_cancellation: z.boolean(),
+  /** The last message, when it has no stored answer: Genie is still working on it, or was interrupted. */
+  pending_message: z.object({ text: z.string(), interrupted: z.boolean() }).nullable(),
   turns: z.array(z.object({ user: z.string(), reply: z.string(), trace: z.array(traceEntrySchema) })),
 });
 
