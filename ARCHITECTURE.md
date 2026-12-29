@@ -118,6 +118,10 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
     while it is still being made.
   - Without a key, or after a refusal, `speech.js` uses the browser's own functions.
 - `apps/server/src/voice/elevenlabs.ts` is the only code that talks to ElevenLabs.
+- `packages/genie/src/agent.ts` answers one message in four steps, each in `turn/`: read the message (`context.ts`), answer
+  without the model if code can (`without-model.ts`), look up a restaurant that the user names (`named-restaurant.ts`), and
+  otherwise let the model work (`with-model.ts`). `cart-editor.ts` checks its cart changes, `reply-checks.ts` checks what it
+  says, and every turn ends in `endings.ts`.
 - `packages/genie/src/roman.js` writes Devanagari in English letters. Genie's checks use it on the server, and the page uses
   the same file, so the user reads what the checks read.
 - `style.css` starts with the design tokens. `stage.js` holds all motion. It uses Motion's 5 kB (gzipped) browser build,
