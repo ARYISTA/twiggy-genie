@@ -38,6 +38,21 @@ export async function openSite() {
   return {
     url,
     script: (steps: FakeStep[]) => (llm = fakeProvider(steps)),
+    /** The same, but every answer waits until the returned function is called. */
+    scriptHeld(steps: FakeStep[]) {
+      const inner = fakeProvider(steps);
+      let release = () => {};
+      const released = new Promise<void>((done) => (release = done));
+      llm = {
+        ...inner,
+        async *stream(request) {
+          await released;
+          yield* inner.stream(request);
+        },
+      };
+      return release;
+    },
+    advance: t.advance,
     /** A new visitor with an own storage. */
     async visit(options: BrowserContextOptions = DESKTOP, before?: (page: Page) => Promise<unknown>) {
       const context = await browser.newContext({ reducedMotion: "reduce", ...options });

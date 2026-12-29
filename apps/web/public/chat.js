@@ -90,7 +90,11 @@ function written() {
 }
 function submit() {
   if (app.busy && $("text").value.trim())
-    return toast("Genie is still answering. Your next message stays here until you send it.");
+    return toast(
+      opening
+        ? "Your chat is still opening. Your message stays here until you send it."
+        : "Genie is still answering. Your next message stays here until you send it.",
+    );
   void send(written());
 }
 /** Back into the box, before anything written since. @param {string} message */
@@ -297,41 +301,172 @@ function greet() {
   );
 }
 
+/** Shows that Genie works on an answer. @param {HTMLElement} text @param {string} what */
+const thinkingIn = (text, what) =>
+  fill(
+    text,
+    h(
+      "p",
+      { class: "thinking" },
+      what,
+      h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")),
+    ),
+  );
+/** Puts a message that was not answered back into the box. @param {string} message */
+const editAgain = (message) =>
+  h(
+    "button",
+    {
+      type: "button",
+      class: "again",
+      onclick: (/** @type {any} */ click) => {
+        click.currentTarget.remove();
+        putBack(message);
+        $("text").focus();
+      },
+    },
+    "Edit this message",
+  );
+
+/** @typedef {import("./api.js").Conversation} Conversation */
+/** A stored answer. @param {Conversation["turns"][number]} turn @param {ReturnType<typeof answerBubble>} bubble */
+function showAnswer(turn, { el, steps, text }) {
+  steps.append(...turn.trace.map((/** @type {any} */ t) => step(t.tool, t.arguments, t)));
+  fill(text, ...rich(turn.reply));
+  el.after(reader(turn.reply) || "");
+  return el;
+}
+
+/** Counts the calls of `openChat`. Only the latest may change the page. */
+let opened = 0;
+/** The earlier messages are not here yet. A new one would appear above them, so it has to wait. */
+let opening = false;
+const ASK_AGAIN_MS = 1500;
+const MISSES_ALLOWED = 5;
+
 export async function openChat() {
   const mine = app.session;
+  const load = ++opened;
+  const stale = () => mine !== app.session || load !== opened;
   resetVoice();
   greet();
   feel("idle");
-  setBusy(false);
   const id = store.getItem(CHAT);
-  if (!id || !app.options.genie) return;
+  opening = Boolean(id && app.options.genie);
+  setBusy(opening);
+  if (!id || !opening) return;
+  feel("think", "Opening your chat");
+  /** @type {Awaited<ReturnType<typeof showChat>>} */
+  let shown = null;
   try {
-    const chat = await api.chat(id);
-    if (mine !== app.session) return;
-    chat.turns.forEach((turn, i) => {
-      userBubble(turn.user);
-      const last = i === chat.turns.length - 1;
-      const { el, steps, text } = answerBubble(last);
-      steps.append(...turn.trace.map((/** @type {any} */ t) => step(t.tool, t.arguments, t)));
-      text.append(...rich(turn.reply));
-      el.after(reader(turn.reply) || "");
-      if (last)
-        askForYes(
-          el,
-          chat.awaiting_confirmation
-            ? "order"
-            : chat.awaiting_cart_replacement
-              ? "replace"
-              : chat.awaiting_cancellation
-                ? "cancel"
-                : null,
-        );
-    });
-    scrollDown();
+    shown = await showChat(id, stale);
   } catch (e) {
+    if (stale()) return;
     if (e instanceof ApiError && e.status === 404) store.removeItem(CHAT);
-    else if (mine === app.session) toast(messageOf(e));
+    else toast(messageOf(e));
   }
+  if (stale()) return;
+  opening = false;
+  setBusy(false);
+  feel("idle");
+  if (!shown) return;
+  if (shown.interrupted) feel("help", "I need a hand", 8000);
+  else if (shown.el) {
+    const { chat, el } = shown;
+    askForYes(
+      el,
+      chat.awaiting_confirmation
+        ? "order"
+        : chat.awaiting_cart_replacement
+          ? "replace"
+          : chat.awaiting_cancellation
+            ? "cancel"
+            : null,
+    );
+  }
+  scrollDown();
+}
+/**
+ * Shows the stored messages. If Genie is still answering the last one, for example after a reload, it waits for that
+ * answer. Null when the page has moved on. @param {string} id @param {() => boolean} stale
+ */
+async function showChat(id, stale) {
+  let chat = await api.chat(id);
+  if (stale()) return null;
+  /** @type {HTMLElement | null} */
+  let el = null;
+  chat.turns.forEach((turn, i) => {
+    userBubble(turn.user);
+    el = showAnswer(turn, answerBubble(i === chat.turns.length - 1));
+  });
+  while (chat.pending_message) {
+    const { text: message, interrupted } = chat.pending_message;
+    const before = chat.turns.length;
+    userBubble(message);
+    const bubble = answerBubble(true);
+    el = bubble.el;
+    let reached = true;
+    if (!interrupted) {
+      opening = false;
+      thinkingIn(bubble.text, "Genie is thinking");
+      feel("think", "Thinking");
+      scrollDown();
+      const next = await answered(id, before, stale);
+      if (stale()) return null;
+      reached = next !== null;
+      if (next) {
+        chat = next;
+        // What Genie did in the meantime may have changed the cart or the orders.
+        await refresh();
+        if (stale()) return null;
+      }
+    }
+    const [answer, ...more] = chat.turns.slice(before);
+    if (!answer) {
+      fill(
+        bubble.text,
+        h(
+          "p",
+          { class: "error" },
+          reached
+            ? "Genie was interrupted and did not finish this answer."
+            : "No connection to Twiggy. Genie may still have answered.",
+        ),
+        h(
+          "p",
+          null,
+          reached
+            ? "Check your cart and orders before you try again."
+            : "Reload the page to see the answer before you try again.",
+        ),
+        editAgain(message),
+      );
+      return { chat, el, interrupted: true };
+    }
+    showAnswer(answer, bubble);
+    for (const turn of more) {
+      userBubble(turn.user);
+      el = showAnswer(turn, answerBubble(true));
+    }
+  }
+  return { chat, el, interrupted: false };
+}
+/** Asks until the message is answered or interrupted. Null when the server cannot be reached. @param {string} id @param {number} before @param {() => boolean} stale */
+async function answered(id, before, stale) {
+  let misses = 0;
+  while (!stale() && misses < MISSES_ALLOWED) {
+    await new Promise((done) => setTimeout(done, ASK_AGAIN_MS));
+    if (stale()) break;
+    try {
+      const chat = await api.chat(id);
+      misses = 0;
+      if (chat.turns.length > before || !chat.pending_message || chat.pending_message.interrupted)
+        return chat;
+    } catch {
+      misses++;
+    }
+  }
+  return null;
 }
 export async function newChat(/** @type {any} */ e) {
   await during(e.currentTarget, async () => {
@@ -377,16 +512,7 @@ export async function send(/** @type {string} */ raw) {
   reveal(userBubble(message));
   const { el, steps, text } = answerBubble(true);
   reveal(el);
-  const thinking = (/** @type {string} */ what) =>
-    fill(
-      text,
-      h(
-        "p",
-        { class: "thinking" },
-        what,
-        h("span", { class: "dots", "aria-hidden": "true" }, h("i"), h("i"), h("i")),
-      ),
-    );
+  const thinking = (/** @type {string} */ what) => thinkingIn(text, what);
   thinking("Genie is thinking");
   feel("think", "Thinking");
   sound.play("genie_thinking");
@@ -404,20 +530,6 @@ export async function send(/** @type {string} */ raw) {
   let refused = false;
   /** The complete reply, as the server has checked it. */
   let reply = "";
-  const editAgain = () =>
-    h(
-      "button",
-      {
-        type: "button",
-        class: "again",
-        onclick: (/** @type {any} */ click) => {
-          click.currentTarget.remove();
-          putBack(message);
-          $("text").focus();
-        },
-      },
-      "Edit this message",
-    );
   try {
     // Asked before sending, because a message is sent only once.
     if (Date.now() - app.lastAnswer > MAY_SLEEP_AFTER_MS) {
@@ -458,7 +570,7 @@ export async function send(/** @type {string} */ raw) {
       else if (event.type === "done") {
         reply = event.reply;
         // Never sent again by itself: the reply says what was already done.
-        fill(text, ...rich(event.reply), event.outcome === "model_failed" && editAgain());
+        fill(text, ...rich(event.reply), event.outcome === "model_failed" && editAgain(message));
         waiting =
           event.outcome === "awaiting_confirmation"
             ? "order"
@@ -490,7 +602,7 @@ export async function send(/** @type {string} */ raw) {
       h("p", { class: "error" }, messageOf(e)),
       lost &&
         h("p", null, "Your cart and orders on this page are up to date. Check them before you try again."),
-      again && editAgain(),
+      again && editAgain(message),
     );
     // The message was refused before Genie read it, so it can be sent again. Newer words in the box stay as they are.
     if (!again) putBack(message);

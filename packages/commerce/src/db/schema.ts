@@ -334,6 +334,8 @@ export type ConversationState = {
   replacement?: CartReplacement | null;
   /** The question whether to cancel this order, asked in the last reply. Missing in older conversations. */
   cancellation?: { orderId: string; expiresAt: string } | null;
+  /** The message that is being answered. When `busyUntil` has passed, the answer was interrupted. */
+  answering?: { id: string; text: string };
   /** Limits the user gave in chat. They only make the profile's limits stricter. */
   spendingLimit: number | null;
   avoid: string[];
@@ -353,7 +355,7 @@ export const conversations = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     state: jsonb("state").$type<ConversationState>().notNull(),
-    /** Set while a message is being answered, so two messages cannot use the same preview. */
+    /** Set while a message is being answered, so two messages cannot use the same preview. Renewed until the answer is stored. */
     busyUntil: at("busy_until"),
     createdAt: createdAt(),
   },

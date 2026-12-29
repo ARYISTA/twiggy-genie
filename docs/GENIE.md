@@ -45,6 +45,15 @@ and asks for a yes. The outcome is `awaiting_cancellation`.
   "cancel the naan from my cart" do not lead to it.
 - The server still refuses once the restaurant is cooking.
 
+## Reloads and crashes
+
+A message is answered and stored even if the page is closed or reloaded. Until then `GET /api/genie/conversations/:id`
+returns it as `pending_message`, and the page shows it with "Genie is thinking" and asks again every 1.5 seconds.
+
+The conversation is locked for 30 seconds at a time, and the lock is renewed while Genie works. After a crash it is free
+again within 30 seconds, and `pending_message.interrupted` is true. The message is not repeated by itself, because it may
+already have changed the cart or placed an order. The page says so and offers to edit it.
+
 ## When a search leads nowhere
 
 A model that gets empty results tends to keep guessing. Code limits that for each message:
