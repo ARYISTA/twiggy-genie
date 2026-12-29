@@ -40,6 +40,9 @@ Endpoint: `/mcp`, Streamable HTTP, one bearer token per user. Fixed tool names:
 | `track_order`        | PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED        | `order_id` is optional: the latest order is used                                           |
 | `cancel_order`       |                                                                     | Allowed in PLACED and ACCEPTED                                                             |
 
+One more tool is our choice: `get_account` reads the user's addresses, limits and recent orders. The brief names none for
+that, and without it no client could know an `address_id`.
+
 Details and client setup: [MCP.md](MCP.md). All tools have typed input and output schemas. No tool accepts a user id: identity comes only from the token.
 
 ## Mandatory requirements

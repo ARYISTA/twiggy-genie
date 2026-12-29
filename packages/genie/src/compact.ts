@@ -32,7 +32,7 @@ export function compact(tool: string, result: Record<string, unknown>): unknown 
           // Without an id, a dish from another city can be talked about but not added.
           dishes: x.dishes.map((d) => (x.delivers_to_you ? dish(d) : { ...dish(d), id: undefined })),
         })),
-        blocked: r.blocked,
+        blocked: { count: r.blocked.count, reasons: r.blocked.reasons },
         ...(r.no_match && {
           no_match: r.no_match.message,
           alternatives: r.no_match.alternatives.map((d) => ({ ...dish(d), restaurant: d.restaurant.name })),

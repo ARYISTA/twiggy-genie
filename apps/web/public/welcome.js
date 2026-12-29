@@ -54,6 +54,7 @@ const TOOLS = /** @type {const} */ ([
   ["place_order", "Orders what was previewed, and nothing else"],
   ["track_order", "Follows the order to your door"],
   ["cancel_order", "Cancels while the restaurant still can"],
+  ["get_account", "Shows your addresses, limits and past orders"],
 ]);
 
 /** Text to take away, with a button that copies it. @param {string} name @param {string} text */
@@ -95,7 +96,7 @@ function assistants() {
         h(
           "p",
           null,
-          "Twiggy Genie gives your assistant eight food-ordering tools through a remote MCP server. Connect any MCP client that supports Streamable HTTP and can send a bearer token.",
+          "Twiggy Genie gives your assistant nine food-ordering tools through a remote MCP server. Connect any MCP client that supports Streamable HTTP and can send a bearer token.",
         ),
       ),
       h(
@@ -107,7 +108,7 @@ function assistants() {
     ),
     h(
       "ul",
-      { class: "tools-list", "aria-label": "The eight tools" },
+      { class: "tools-list", "aria-label": "The nine tools" },
       TOOLS.map(([name, what]) => h("li", null, h("code", null, name), h("span", null, what))),
     ),
     h(
@@ -127,7 +128,7 @@ function assistants() {
             " Ask for a test token, or use the one that the API returns when you sign up or log in.",
           ),
           h("li", null, h("b", null, "Connect your MCP client"), " to the endpoint, with that token."),
-          h("li", null, h("b", null, "Discover the tools."), " Your client lists all eight by itself."),
+          h("li", null, h("b", null, "Discover the tools."), " Your client lists all nine by itself."),
           h("li", null, h("b", null, "Search menus and fill a cart,"), " in your own words."),
           h(
             "li",

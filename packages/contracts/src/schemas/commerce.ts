@@ -180,7 +180,12 @@ export const searchResultSchema = z.object({
     restaurantSchema.extend({ matching_dishes: z.number().int(), dishes: z.array(dishSchema) }),
   ),
   /** Dishes that matched the search but break the user's diet or allergies. */
-  blocked: z.object({ count: z.number().int(), reasons: z.array(z.string()) }),
+  blocked: z.object({
+    count: z.number().int(),
+    reasons: z.array(z.string()),
+    /** The same reasons for programs, which must not read the dish out of a sentence. */
+    problems: z.array(problemSchema.omit({ details: true }).extend({ dish: z.string() })),
+  }),
   /** How the words of `query` and `cuisine` were read: the name that was looked up, and the words that became filters. */
   understood: z
     .object({
@@ -393,6 +398,23 @@ export const trackOrderInputSchema = z.strictObject({
   order_id: z.uuid().optional().describe("Leave out for the user's most recent order."),
 });
 export const cancelOrderInputSchema = z.strictObject({ order_id: z.uuid().describe("The order to cancel.") });
+
+// Account
+
+/** What an assistant needs to know about its user. The email and the coordinates are left out: nobody orders with them. */
+export const accountSchema = profileSchema.omit({ email: true, addresses: true }).extend({
+  addresses: z.array(addressSchema.omit({ lat: true, lng: true })),
+  /** Newest first. `track_order` gives the rest of an order. */
+  recent_orders: z.array(
+    orderSchema
+      .pick({ order_id: true, status: true, total: true, placed_at: true, can_cancel: true })
+      .extend({
+        restaurant: z.string(),
+        items: z.array(cartItemSchema.pick({ name: true, quantity: true })),
+      }),
+  ),
+});
+export type Account = z.infer<typeof accountSchema>;
 
 // Evaluation
 

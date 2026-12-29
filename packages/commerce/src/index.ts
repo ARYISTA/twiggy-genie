@@ -1,4 +1,5 @@
 export * from "./accounts/accounts.ts";
+export * from "./accounts/overview.ts";
 export * from "./cart/cart.ts";
 export * from "./catalog/availability.ts";
 export { catalogueCacheStats } from "./catalog/cache.ts";

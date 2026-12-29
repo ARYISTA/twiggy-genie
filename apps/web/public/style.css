@@ -1153,7 +1153,7 @@ button.switch {
 }
 .tools-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s4);
   margin-top: var(--s6);
 }
@@ -2325,6 +2325,10 @@ button.switch {
   }
   .tools-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Nine tools: the last one fills its row. */
+  .tools-list li:last-child {
+    grid-column: 1 / -1;
   }
   .hookup {
     grid-template-columns: minmax(0, 1fr);
