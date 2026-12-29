@@ -1,7 +1,7 @@
 // Voice in the chat: the microphone, what Genie hears, and the choice to have replies read aloud.
 // Speech only fills the message box. The user reads it and presses Send, and from there it is a message like any other.
-import { talkingHead, wear } from "./chat.js";
 import { canRecord, createLiveListener, openMicrophone, reasonOf } from "./ears.js";
+import { talkingHead, wear } from "./face.js";
 import { createPlayer } from "./player.js";
 import { readable } from "./roman.js";
 import {

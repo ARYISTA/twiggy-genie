@@ -12,7 +12,7 @@ import {
 } from "@twiggy/contracts";
 import { createApp } from "../../apps/server/src/app.ts";
 import { createEvalUser } from "../../packages/commerce/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 let app: ReturnType<typeof createApp>;

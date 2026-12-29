@@ -1,8 +1,8 @@
 // An order is cancelled only after the user's own, separate yes. The scripted model tries to cancel every time.
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import type { FakeStep } from "../../packages/genie/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "../integration/commerce.ts";
-import { chat } from "../integration/genie-client.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

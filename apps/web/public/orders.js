@@ -1,12 +1,10 @@
 // Orders. Every status, time and "can cancel" comes from the server. The street only shows them.
 import { courier, food, route, steam } from "./art.js";
-import { go } from "./app.js";
-import { refresh } from "./cart.js";
 import { cheerDelivery, cheerOrder, hop, mascot } from "./mascot.js";
-import { cuisineOf } from "./shops.js";
+import { go } from "./nav.js";
 import { sound } from "./sound.js";
 import { alive, isStill, petals, pixels, reveal, scene } from "./stage.js";
-import { api, app } from "./state.js";
+import { api, app, cuisineOf } from "./state.js";
 import { $, dialog, during, fill, h, keepFocus, plural, rupees, time, toast, words } from "./ui.js";
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
@@ -392,7 +390,7 @@ function askToCancel(/** @type {any} */ order) {
                 toast("Order cancelled.");
               } finally {
                 el.close();
-                await refresh();
+                await app.refresh();
               }
             }),
         },

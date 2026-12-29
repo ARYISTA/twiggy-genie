@@ -6,7 +6,7 @@ import { createApp } from "../../apps/server/src/app.ts";
 import { createClient } from "../../apps/web/public/api.js";
 import { createListener, LISTEN_LANGUAGES } from "../../apps/web/public/speech.js";
 import { type FakeStep, fakeProvider } from "../../packages/genie/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

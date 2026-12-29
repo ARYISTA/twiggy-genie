@@ -1,17 +1,21 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { orderSchema, placeOrderResultSchema, previewSchema, type ProfileInput } from "@twiggy/contracts";
 import {
   addAddress,
   addToCart,
   cancelOrder,
+  deleteUser,
   getProfile,
   listOrders,
   placeOrder,
   previewOrder,
+  schema,
   trackOrder,
   viewCart,
 } from "../../packages/commerce/src/index.ts";
-import { createTestCommerce, expectError, START, type TestCommerce } from "./commerce.ts";
+import { createConversation } from "../../packages/genie/src/conversations.ts";
+import { createTestCommerce, expectError, START, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {
@@ -32,6 +36,51 @@ async function order(ctx = t.ctx) {
   if (placed.result !== "ORDER_PLACED") throw new Error("not placed");
   return { userId, order: placed.order };
 }
+
+describe("deleting a user", () => {
+  const { users, carts, addresses, accessTokens, quotes, orders, conversations } = schema;
+  /** How many rows each table holds for this user. */
+  const rowsOf = (userId: string) =>
+    Promise.all([
+      t.ctx.db.$count(users, eq(users.id, userId)),
+      ...[carts, addresses, accessTokens, quotes, orders, conversations].map((table) =>
+        t.ctx.db.$count(table, eq(table.userId, userId)),
+      ),
+    ]);
+
+  it("removes everything of a user with orders, two linked confirmations and a chat, and nobody else's", async () => {
+    const { userId, order: placed } = await order();
+    // Above ₹2,000 the second confirmation points to the first.
+    await addToCart(t.ctx, userId, { dish_id: "D0001", quantity: 6 });
+    const first = await previewOrder(t.ctx, userId, {});
+    expect((await placeOrder(t.ctx, userId, first.confirmation_id)).result).not.toBe("ORDER_PLACED");
+    await createConversation(t.ctx, userId);
+    const other = await order();
+    const before = await rowsOf(other.userId);
+    expect(await rowsOf(userId)).toEqual([1, 2, 1, 1, 3, 1, 1]);
+
+    await deleteUser(t.ctx, userId);
+    expect(await rowsOf(userId)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    for (const table of [schema.orderItems, schema.orderEvents]) {
+      expect(await t.ctx.db.$count(table, eq(table.orderId, placed.order_id))).toBe(0);
+    }
+    expect(await rowsOf(other.userId)).toEqual(before);
+    await expectError(getProfile(t.ctx, userId), "UNAUTHENTICATED");
+    await expectError(deleteUser(t.ctx, userId), "UNAUTHENTICATED");
+  });
+  it("waits for an order that is being placed, so none is left without a user", async () => {
+    const userId = await customer();
+    const { confirmation_id } = await previewOrder(t.ctx, userId, {});
+    await t.warmUp();
+    const [placed, deleted] = await Promise.allSettled([
+      placeOrder(t.ctx, userId, confirmation_id),
+      deleteUser(t.ctx, userId),
+    ]);
+    expect(deleted.status).toBe("fulfilled");
+    if (placed.status === "rejected") expect(placed.reason).toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(await rowsOf(userId)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+});
 
 describe("preview", () => {
   it("shows exactly what will be ordered and creates no order", async () => {

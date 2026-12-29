@@ -1,8 +1,8 @@
 import type { Preview } from "@twiggy/contracts";
 import { type CallReport, LlmError, type LlmProvider } from "@twiggy/genie";
 import type { Dataset } from "../packages/commerce/src/seed/dataset.ts";
-import type { TestCommerce } from "../tests/integration/commerce.ts";
-import { chat } from "../tests/integration/genie-client.ts";
+import type { TestCommerce } from "../tests/support/commerce.ts";
+import { chat } from "../tests/support/genie-client.ts";
 import { type EvalCase, PICK_FIRST, YES } from "./cases.ts";
 import { type EvalDish, type Grade, grade, observe, type ObservedTurn } from "./grade.ts";
 

@@ -9,7 +9,7 @@ import {
   restaurants,
   users,
 } from "../../packages/commerce/src/db/schema.ts";
-import { createTestDatabase, violatedConstraint } from "./database.ts";
+import { createTestDatabase, violatedConstraint } from "../support/database.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 const place = { city: "Pune", lat: 18.5, lng: 73.8 };

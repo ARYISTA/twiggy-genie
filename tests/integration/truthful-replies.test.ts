@@ -3,8 +3,8 @@ import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { authenticate, getProfile, viewCart } from "../../packages/commerce/src/index.ts";
 import { ALLERGEN_NOTE, cannotVerify } from "../../packages/genie/src/allergens.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
-import { chat } from "./genie-client.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

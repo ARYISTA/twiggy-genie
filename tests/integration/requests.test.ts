@@ -9,8 +9,8 @@ import {
   viewCart,
 } from "../../packages/commerce/src/index.ts";
 import type { FakeStep, LlmRequest } from "../../packages/genie/src/index.ts";
-import { createTestCommerce, expectError, type TestCommerce } from "./commerce.ts";
-import { chat } from "./genie-client.ts";
+import { createTestCommerce, expectError, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 let ctx: Commerce;

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { cartSchema } from "@twiggy/contracts";
 import { addToCart, clearCart, schema, updateProfile, viewCart } from "../../packages/commerce/src/index.ts";
-import { createTestCommerce, expectError, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, expectError, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 let userId: string;

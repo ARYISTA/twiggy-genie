@@ -17,8 +17,8 @@ import {
   skipOrderStep,
   trackOrder,
 } from "../../packages/commerce/src/index.ts";
-import { createTestCommerce, expectError, type TestCommerce } from "./commerce.ts";
-import { violatedConstraint } from "./database.ts";
+import { createTestCommerce, expectError, type TestCommerce } from "../support/commerce.ts";
+import { violatedConstraint } from "../support/database.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

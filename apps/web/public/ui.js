@@ -43,6 +43,12 @@ export const DIET = /** @type {Record<string, string>} */ ({
   nonveg: "Non-vegetarian",
 });
 
+/** Takes away the buttons under Genie's question. */
+export function forgetChoices() {
+  document.querySelectorAll(".choices").forEach((el) => el.remove());
+  document.querySelectorAll(".waiting").forEach((el) => el.classList.remove("waiting"));
+}
+
 let toastTimer = 0;
 export function toast(/** @type {string} */ message) {
   const el = $("toast");

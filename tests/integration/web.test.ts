@@ -1,13 +1,14 @@
 // The customer journey through the web app's own client (apps/web/public/api.js), the real server and the real
 // database. Only the language model is scripted.
 import { readdirSync, readFileSync } from "node:fs";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { GenieEvent, ProfileInput } from "@twiggy/contracts";
 import { createApp } from "../../apps/server/src/app.ts";
 import { ApiError, createClient, readEvents } from "../../apps/web/public/api.js";
 import { CUISINES, food } from "../../apps/web/public/art.js";
 import { type FakeStep, fakeProvider } from "../../packages/genie/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {
@@ -370,6 +371,39 @@ describe("the page", () => {
     ).toBe("wOF2");
     const etag = page.headers.get("etag")!;
     expect((await app.request("/", { headers: { "If-None-Match": etag } })).status).toBe(304);
+  });
+  it("sends text compressed to browsers that can read it", async () => {
+    const { app } = open();
+    const get = (path: string, accept?: string) =>
+      app.request(path, accept === undefined ? {} : { headers: { "Accept-Encoding": accept } });
+    const plain = Buffer.from(await (await get("/app.js")).arrayBuffer());
+    for (const [accept, encoding, read] of [
+      ["gzip, deflate, br, zstd", "br", brotliDecompressSync],
+      ["gzip", "gzip", gunzipSync],
+      ["br;q=0, gzip;q=0.5", "gzip", gunzipSync],
+    ] as const) {
+      const r = await get("/app.js", accept);
+      expect(r.headers.get("content-encoding"), accept).toBe(encoding);
+      expect(r.headers.get("vary")).toBe("Accept-Encoding");
+      expect(r.headers.get("content-type")).toContain("text/javascript");
+      const body = Buffer.from(await r.arrayBuffer());
+      expect(body.length).toBeLessThan(plain.length / 2);
+      expect(read(body).equals(plain)).toBe(true);
+    }
+    for (const accept of [undefined, "", "identity", "br;q=0", "zstd"]) {
+      const r = await get("/style.css", accept);
+      expect(r.headers.get("content-encoding"), accept).toBeNull();
+      expect(r.headers.get("vary")).toBe("Accept-Encoding");
+    }
+    // Fonts are compressed already.
+    const font = await get("/fonts/onest-latin-wght-normal.woff2", "br");
+    expect(font.headers.get("content-encoding")).toBeNull();
+    // The page asks again with what it has, in either form.
+    const etag = (await get("/app.js", "br")).headers.get("etag")!;
+    const again = await app.request("/app.js", {
+      headers: { "Accept-Encoding": "br", "If-None-Match": etag },
+    });
+    expect([again.status, again.headers.get("vary")]).toEqual([304, "Accept-Encoding"]);
   });
   it.each(["/index.html", "/../../package.json", "/%2e%2e/.env", "/tsconfig.json", "/.env"])(
     "does not serve %s",

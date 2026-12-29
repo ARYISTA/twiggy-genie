@@ -1,8 +1,8 @@
 // A reply that is still being made, and one that never ends because the server stopped.
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { type FakeStep, fakeProvider, type LlmProvider } from "../../packages/genie/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
-import { chat } from "./genie-client.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

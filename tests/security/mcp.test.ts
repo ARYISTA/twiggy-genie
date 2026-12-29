@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Diet, DIETS, type MenuResult, type SearchResult } from "@twiggy/contracts";
 import { authenticate, logOut } from "../../packages/commerce/src/index.ts";
-import { createTestServer, type TestServer } from "../integration/mcp-client.ts";
+import { createTestServer, type TestServer } from "../support/mcp-client.ts";
 
 let s: TestServer;
 beforeAll(async () => {

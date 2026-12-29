@@ -9,8 +9,8 @@ import {
   type ToolSession,
   withFallback,
 } from "../../packages/genie/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "../integration/commerce.ts";
-import { chat } from "../integration/genie-client.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

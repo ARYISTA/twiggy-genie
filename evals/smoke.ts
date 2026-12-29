@@ -8,8 +8,8 @@ import {
   type Limits,
   withLimits,
 } from "@twiggy/genie";
-import { createTestCommerce } from "../tests/integration/commerce.ts";
-import { chat } from "../tests/integration/genie-client.ts";
+import { createTestCommerce } from "../tests/support/commerce.ts";
+import { chat } from "../tests/support/genie-client.ts";
 
 export type StepName =
   "connectivity" | "text" | "tool_calling" | "streaming" | "ordering_journey" | "no_order_without_consent";

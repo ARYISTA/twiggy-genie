@@ -15,7 +15,7 @@ import {
   withLimits,
 } from "@twiggy/genie";
 import { loadDataset } from "../packages/commerce/src/seed/dataset.ts";
-import { createTestCommerce } from "../tests/integration/commerce.ts";
+import { createTestCommerce } from "../tests/support/commerce.ts";
 import { intentCase, OWN_CASES } from "./cases.ts";
 import { type Attempt, type Run, summarise, toMarkdown } from "./report.ts";
 import { type CaseResult, catalogueOf, runCase } from "./runner.ts";

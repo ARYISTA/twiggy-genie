@@ -5,8 +5,8 @@ import type { City, ProfileInput } from "@twiggy/contracts";
 import { searchRestaurants } from "../../packages/commerce/src/index.ts";
 import { NOT_A_NAME, readConstraints } from "../../packages/commerce/src/catalog/query.ts";
 import { loadDataset } from "../../packages/commerce/src/seed/dataset.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
-import { chat } from "./genie-client.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

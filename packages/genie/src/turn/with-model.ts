@@ -15,7 +15,7 @@ import { LANGUAGE_NOTES, LINES } from "../replies.ts";
 import type { ToolOutcome } from "../tools.ts";
 import { cartEditor } from "./cart-editor.ts";
 import type { Parts } from "./endings.ts";
-import { type Args, CODE_ONLY, isObject, refuse, without } from "./helpers.ts";
+import { type Args, CODE_ONLY, isObject, refuse, storable, without } from "./helpers.ts";
 import { isLookup, modelTools } from "./model-tools.ts";
 import type { NamedRestaurant } from "./named-restaurant.ts";
 import type { TurnResult } from "./types.ts";
@@ -67,7 +67,7 @@ export async function answerWithModel(parts: Parts, named: NamedRestaurant): Pro
         `The model gave no usable answer (${answer.stop}).`,
       );
     }
-    return answer.message;
+    return storable(answer.message);
   }
 
   /** The model has said its last words. What still waits in the cart is done now. */

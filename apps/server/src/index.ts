@@ -1,3 +1,4 @@
+import type { Server } from "node:http";
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { assertDatabaseReady, connect, serviceClockFrom, stopWithHint } from "@twiggy/commerce";
@@ -5,6 +6,7 @@ import { DEFAULT_LIMITS, providerFromConfig } from "@twiggy/genie";
 import { createApp } from "./app.ts";
 import { clientIp } from "./client-ip.ts";
 import { readConfig } from "./config.ts";
+import { closeWithin } from "./shutdown.ts";
 import { voiceFromConfig } from "./voice/elevenlabs.ts";
 
 const config = settings();
@@ -65,10 +67,16 @@ server.on("error", (error: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
+/** Hosts such as Render stop a program by force 30 seconds after asking it to end. */
+const TIME_TO_FINISH_MS = 25_000;
+async function stop() {
   // Answers that have started are finished, so an order that is being placed is not cut off.
-  process.once(signal, () => server.close(() => void pool.end()));
+  if (await closeWithin(server as Server, TIME_TO_FINISH_MS)) return pool.end();
+  console.warn("Stopped before every request was finished.");
+  // Work for a connection that is gone may still run, and would keep the program open.
+  process.exit();
 }
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void stop());
 
 function settings() {
   try {

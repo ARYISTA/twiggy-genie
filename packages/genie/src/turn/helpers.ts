@@ -14,6 +14,14 @@ export const refuse = (message: string): ToolOutcome => ({
   ms: 0,
 });
 export const titleCase = (name: string) => name.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
+/** Leaves out what the database cannot store: the zero character, and half of a character that has two parts. */
+export function storable<T>(value: T): T;
+export function storable(value: unknown): unknown {
+  if (typeof value === "string") return value.replace(/\0|\p{Surrogate}/gu, "");
+  if (Array.isArray(value)) return value.map((v: unknown) => storable(v));
+  if (!isObject(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, v]) => [storable(key), storable(v)]));
+}
 /** Closes the gap that a removed item leaves in a numbered list. */
 export const renumber = (text: string) => {
   let n = 0;

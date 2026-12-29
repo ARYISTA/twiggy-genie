@@ -4,8 +4,8 @@ import { createApp } from "../../apps/server/src/app.ts";
 import { healthRoutes } from "../../apps/server/src/health.ts";
 import { waitUntilReady } from "../../apps/web/public/connect.js";
 import type { Commerce } from "../../packages/commerce/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
-import { createTestDatabase } from "./database.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { createTestDatabase } from "../support/database.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

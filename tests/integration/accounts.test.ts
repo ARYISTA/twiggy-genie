@@ -10,7 +10,7 @@ import {
   signUp,
   updateProfile,
 } from "../../packages/commerce/src/index.ts";
-import { createTestCommerce, expectError, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, expectError, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

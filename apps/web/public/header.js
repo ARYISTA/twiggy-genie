@@ -1,6 +1,6 @@
 // Parts of every page's top: Twiggy's name, which leads home, and the sound settings.
-import { isHome } from "./app.js";
 import { headShot, hop } from "./mascot.js";
+import { isHome } from "./nav.js";
 import { icon, isStill } from "./stage.js";
 import { sound } from "./sound.js";
 import { app } from "./state.js";

@@ -1,15 +1,16 @@
 // The conversation with Genie: messages, the ticket of tool steps, and the buttons for a yes.
 import { ApiError } from "./api.js";
-import { food, genie, genieHead } from "./art.js";
+import { food } from "./art.js";
 import { cartChanged, refresh } from "./cart.js";
 import { waitUntilReady } from "./connect.js";
+import { feel, head, react, whole } from "./face.js";
+import { headShot, mascot } from "./mascot.js";
+import { go } from "./nav.js";
 import { orderPlaced } from "./orders.js";
-import { go } from "./app.js";
-import { headShot, hop, mascot, pose } from "./mascot.js";
 import { sound } from "./sound.js";
-import { alive, icon, isStill, pixels, reveal } from "./stage.js";
+import { alive, icon, pixels, reveal } from "./stage.js";
 import { api, app, CHAT, draft, keepDraft, store } from "./state.js";
-import { $, during, fill, h, messageOf, rich, toast, words } from "./ui.js";
+import { $, during, fill, forgetChoices, h, messageOf, rich, toast, words } from "./ui.js";
 import {
   edited,
   microphone,
@@ -21,53 +22,6 @@ import {
   tongueRow,
   voicePanel,
 } from "./voice.js";
-
-// ---------- Genie's face ----------
-
-/** @type {import("./art.js").Mood} */
-let mood = "idle";
-let moodTimer = 0;
-let saying = "";
-/** @param {import("./art.js").Mood} next @param {string} [says] @param {number} [backAfterMs] */
-function feel(next, says = "Ready for your order", backAfterMs = 0) {
-  const changed = mood !== next;
-  mood = next;
-  saying = says;
-  clearTimeout(moodTimer);
-  if (backAfterMs) moodTimer = window.setTimeout(() => feel("idle"), backAfterMs);
-  const line = $("genie-says");
-  if (line && line.textContent !== says) line.textContent = says;
-  if (changed && next !== "idle") document.querySelectorAll(".genie-now").forEach(hop);
-  // The slow clock is off for people who asked for less motion, but the face still tells the state.
-  if (isStill())
-    document
-      .querySelectorAll(".genie-now")
-      .forEach((el) => faces(el)(0).paintOn(/** @type {HTMLCanvasElement} */ (el)));
-}
-const faces = (/** @type {Element} */ el) => (el.classList.contains("whole") ? whole : head);
-const whole = (/** @type {number} */ f) => genie(mood, pose(mood, f));
-const head = (/** @type {number} */ f) => genieHead(mood, pose(mood, f));
-
-/** Genie's face before it began to listen or talk. @type {[import("./art.js").Mood, string] | null} */
-let beneath = null;
-/** Listening and talking cover the face for as long as they last. Null brings it back. @param {import("./art.js").Mood | null} next @param {string} [says] */
-export function wear(next, says = "") {
-  if (next) {
-    // A celebration would have ended by itself.
-    beneath ??= moodTimer && mood !== "idle" ? ["idle", "Ready for your order"] : [mood, saying];
-    feel(next, says);
-  } else if (beneath) {
-    const [before, words] = beneath;
-    beneath = null;
-    feel(before, words);
-  }
-}
-export const talkingHead = () => alive(head, 1, "genie-now");
-
-/** Genie notices something outside the chat. Its own work comes first. @param {import("./art.js").Mood} next @param {string} says @param {number} ms */
-export function react(next, says, ms) {
-  if (!app.busy && !beneath && !document.querySelector(".choices")) feel(next, says, ms);
-}
 
 // ---------- The message box ----------
 
@@ -241,11 +195,6 @@ function answerBubble(live = false) {
   );
   return { el, steps, text };
 }
-export function forgetChoices() {
-  document.querySelectorAll(".choices").forEach((el) => el.remove());
-  document.querySelectorAll(".waiting").forEach((el) => el.classList.remove("waiting"));
-}
-
 /** @param {any} el @param {"order" | "replace" | "cancel" | null} waiting */
 function askForYes(el, waiting) {
   if (!waiting) return;

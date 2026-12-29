@@ -11,7 +11,7 @@ import {
   loadDataset,
 } from "../../packages/commerce/src/seed/dataset.ts";
 import { seedCatalogue } from "../../packages/commerce/src/seed/seed.ts";
-import { createTestDatabase } from "./database.ts";
+import { createTestDatabase } from "../support/database.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let data: Dataset;

@@ -25,6 +25,10 @@ export const app = {
   lastAnswer: 0,
   /** Set by app.js. Called when the server no longer accepts the token. */
   signedOut: () => {},
+  /** Set by cart.js. Loads the cart and the orders again. */
+  refresh: async () => {},
+  /** Set by shops.js. Called when the cart has changed, so that an open menu shows it. */
+  cartShown: () => {},
 };
 
 export const api = createClient({
@@ -41,6 +45,21 @@ export const api = createClient({
     app.signedOut();
   },
 });
+
+/** `cuisine` by restaurant id, so an order can show the right shop. @type {Map<string, Promise<string>>} */
+const cuisines = new Map();
+/** @param {{ id: string, cuisine: string }} restaurant */
+export const knowCuisine = ({ id, cuisine }) => void cuisines.set(id, Promise.resolve(cuisine));
+/** @param {string} id @returns {Promise<string>} */
+export function cuisineOf(id) {
+  let known = cuisines.get(id);
+  if (!known) {
+    known = api.menu(id).then((m) => m.restaurant.cuisine);
+    known.catch(() => cuisines.delete(id));
+    cuisines.set(id, known);
+  }
+  return known;
+}
 
 export const draft = () => store.getItem(DRAFT) ?? "";
 /** Keeps unsent text through waiting, signing in and a reload. */

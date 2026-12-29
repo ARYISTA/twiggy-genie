@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 
@@ -17,8 +18,10 @@ const SCRIPTS = [
   "chat",
   "connect",
   "ears",
+  "face",
   "header",
   "mascot",
+  "nav",
   "orders",
   "player",
   "profile",
@@ -60,6 +63,18 @@ const TYPES: Record<string, string> = {
   woff2: "font/woff2",
 };
 
+/** Best first. Every file is compressed once, at the start. */
+const ENCODINGS = [
+  ["br", (body: Buffer) => brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } })],
+  ["gzip", (body: Buffer) => gzipSync(body, { level: 9 })],
+] as const;
+/** Whether the browser reads this encoding: it is named, and not with a weight of zero. */
+const accepts = (header: string, encoding: string) =>
+  header.split(",").some((part) => {
+    const [name, ...rest] = part.split(";").map((s) => s.trim().toLowerCase());
+    return name === encoding && !rest.some((r) => /^q=0(\.0*)?$/.test(r));
+  });
+
 /**
  * The web app. It is a client of `/api` like any other and holds no rules. `liveSpeech` is the one outside address that
  * the page may connect to, for speech that the user is speaking.
@@ -84,12 +99,18 @@ export function webRoutes(liveSpeech?: string) {
   for (const [path, file] of Object.entries(FILES)) {
     const body = readFileSync(file);
     const type = TYPES[file.pathname.split(".").at(-1) ?? ""] ?? "application/octet-stream";
-    const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
+    // Weak, because the compressed forms share it.
+    const etag = `W/"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
+    // Fonts are compressed already.
+    const small = type === TYPES.woff2 ? [] : ENCODINGS.map(([name, press]) => [name, press(body)] as const);
     app.get(path, headers, (c) => {
       c.header("ETag", etag);
+      if (small.length) c.header("Vary", "Accept-Encoding");
       c.header("Cache-Control", "no-cache");
       if (c.req.header("If-None-Match") === etag) return c.body(null, 304);
-      return c.body(body, 200, { "Content-Type": type });
+      const best = small.find(([name]) => accepts(c.req.header("Accept-Encoding") ?? "", name));
+      if (best) c.header("Content-Encoding", best[0]);
+      return c.body(best?.[1] ?? body, 200, { "Content-Type": type });
     });
   }
   return app;
