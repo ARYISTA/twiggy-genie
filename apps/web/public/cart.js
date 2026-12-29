@@ -314,6 +314,18 @@ function askToReplace(dish, other, land) {
   );
 }
 
+const UNCLEAR = "It is not clear whether the order went through. Check your orders before you try again.";
+/** Why an offer cannot be confirmed any more. The server's own words are for programs. @type {Record<string, string | undefined>} */
+const OFFER_ENDED = {
+  CONFIRMATION_EXPIRED: "This offer has ended, so nothing was ordered. Review your order again to go on.",
+  CONFIRMATION_REPLACED:
+    "This order was reviewed again somewhere else, so nothing was ordered here. Review it again to go on.",
+  CONFIRMATION_INVALID:
+    "This offer is no longer valid, so nothing was ordered. Review your order again to go on.",
+  CART_CHANGED: "Your cart has changed, so nothing was ordered. Review your order again to go on.",
+  PRICE_CHANGED: "A price or a dish has changed, so nothing was ordered. Review your order again to go on.",
+};
+
 /** Shows exactly what the server will order. Only the button in this dialog can place it. @param {any} preview @param {boolean} [again] */
 function reviewOrder(preview, again = false) {
   sound.play("checkout");
@@ -362,14 +374,26 @@ function reviewOrder(preview, again = false) {
           onclick: async (/** @type {any} */ e) => {
             const button = e.currentTarget;
             const error = el.querySelector(".error");
+            const mine = app.session;
+            /** What the user can do instead. @param {string} label @param {(e: any) => void} onclick */
+            const offer = (label, onclick) => {
+              const held = button === document.activeElement;
+              const other = h("button", { class: "primary", onclick }, label);
+              button.replaceWith(other);
+              if (held) other.focus();
+            };
             if (button.getAttribute("aria-disabled")) return;
-            // This id is used once. After any failure the user starts again from the cart.
+            // This id is used once. After any failure the user needs a new review.
             button.setAttribute("aria-disabled", "true");
             try {
               const result = await api.placeOrder(preview.confirmation_id);
+              const closed = !el.open;
               el.close();
-              if (result.result === "ADDITIONAL_CONFIRMATION_REQUIRED") reviewOrder(result.preview, true);
-              else {
+              if (result.result === "ADDITIONAL_CONFIRMATION_REQUIRED") {
+                // Who closed the first question does not want the second one.
+                if (closed) toast("Nothing was ordered. A large order has to be confirmed twice.");
+                else reviewOrder(result.preview, true);
+              } else {
                 toast(`Order placed with ${result.order.restaurant.name}.`);
                 openCart(false);
                 go("orders");
@@ -377,11 +401,33 @@ function reviewOrder(preview, again = false) {
                 return orderPlaced();
               }
             } catch (failure) {
+              // Signed out in the meantime. The page already says so.
+              if (mine !== app.session) return;
               sound.play("error");
-              const unknown = failure instanceof ApiError && (failure.status === 0 || failure.status >= 500);
-              error.textContent = unknown
-                ? "It is not clear whether the order went through. Check your orders before you try again."
-                : messageOf(failure);
+              const { status = 0, code = "" } = failure instanceof ApiError ? failure : {};
+              const unclear = status === 0 || status >= 500 || code === "CONFIRMATION_USED";
+              const message = unclear ? UNCLEAR : (OFFER_ENDED[code] ?? messageOf(failure));
+              error.textContent = message;
+              if (unclear) offer("See my orders", () => (el.close(), openCart(false), go("orders")));
+              else
+                offer("Review again", (/** @type {any} */ click) =>
+                  during(click.currentTarget, async () => {
+                    try {
+                      const fresh = await api.preview();
+                      if (!el.open) return;
+                      el.close();
+                      reviewOrder(fresh);
+                    } catch (again) {
+                      sound.play("error");
+                      error.textContent = messageOf(again);
+                    }
+                  }),
+                );
+              const closed = !el.open;
+              await refresh();
+              // After the refresh, whose own message about a lost connection would replace this one.
+              if ((closed || !el.open) && mine === app.session) toast(message);
+              return;
             }
             await refresh();
           },
