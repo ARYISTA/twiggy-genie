@@ -62,6 +62,12 @@ describe("The checks understand Hindi", () => {
     ["mujhe peanut aur doodh se allergy hai", ["peanut", "milk"]],
     ["बिना अंडे के केक", ["egg"]],
     ["egg nahi chahiye", ["egg"]],
+    ["मैं मूंगफली नहीं खा सकता", ["peanut"]],
+    ["मुझे सभी तरह के नट्स से एलर्जी है", ["nuts"]],
+    ["mujhe kisi bhi nuts se bahut allergy hai", ["nuts"]],
+    ["main doodh nahi le sakta", ["milk"]],
+    ["mujhe peanut wali cheezon se allergy hai", ["peanut"]],
+    ["mujhe allergy hai anda se", ["egg"]],
     ["peanut chikki de do", []],
   ])("foods to avoid in %j", (text, foods) => expect(foodsToAvoid(readable(text))).toEqual(foods));
 

@@ -13,6 +13,7 @@ Genie turns chat messages into calls to Twiggy's MCP tools. It runs on the serve
 | The confirmation id                                     | Code; the model never sees it           |
 | Items and total in a preview                            | Code, from the server's preview         |
 | Limits said in chat ("under 300", "allergic to soy")    | Code; they can only make rules stricter |
+| Asking which food an unclear allergy means              | Code, before any tool or model is used  |
 | Emptying the whole cart                                 | Code, when the user asks for it         |
 | Whether a claim in a reply is true                      | Code, from the server's data            |
 

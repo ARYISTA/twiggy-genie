@@ -66,6 +66,11 @@ export const LINES = {
     "Kya khane ka mood hai? Dish, cuisine, spice level ya price limit bata do.",
     "क्या खाने का मन है? कोई डिश, खाने का प्रकार, तीखापन या कीमत की सीमा बताइए।",
   ),
+  whichAllergy: line(
+    "Which food are you allergic to? Name it, such as peanuts or milk, and I will leave it out. If there is none, say **no allergies**. I have not added or ordered anything.",
+    "Aapko kis cheez se allergy hai? Naam bata do, jaise peanut ya doodh, main use nahi dikhaunga. Agar koi allergy nahi hai to **no allergies** boliye. Abhi kuch add ya order nahi hua.",
+    "आपको किस चीज़ से एलर्जी है? नाम बताइए, जैसे मूंगफली या दूध, और मैं उसे छोड़ दूँगा। अगर कोई एलर्जी नहीं है तो **no allergies** कहिए। अभी कुछ ऐड या ऑर्डर नहीं हुआ।",
+  ),
   modelFailed: line(
     "Sorry, I can't reach my language model right now. Nothing was ordered, and your cart is saved. Please try again soon.",
     "Sorry, abhi jawab nahi mil pa raha. Kuch order nahi hua, aur aapka cart waisa hi hai. Thodi der mein phir try karo.",
