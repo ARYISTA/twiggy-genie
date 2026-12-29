@@ -7,7 +7,7 @@ import {
   searchRestaurants,
 } from "../../packages/commerce/src/index.ts";
 import { catalogueRows } from "../../packages/commerce/src/catalog/cache.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

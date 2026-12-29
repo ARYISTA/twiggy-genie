@@ -1,12 +1,11 @@
 // The live cart and the review before an order. The server computes every price, limit and warning shown here.
 import { ApiError } from "./api.js";
 import { food } from "./art.js";
-import { go } from "./app.js";
-import { forgetChoices, react } from "./chat.js";
+import { react } from "./face.js";
 import { brand } from "./header.js";
 import { mascot } from "./mascot.js";
+import { go } from "./nav.js";
 import { orderPlaced, showOrders } from "./orders.js";
-import { syncMenu } from "./shops.js";
 import { sound } from "./sound.js";
 import { fly, icon, pixels, pop, reveal } from "./stage.js";
 import { api, app } from "./state.js";
@@ -16,6 +15,7 @@ import {
   dialog,
   during,
   fill,
+  forgetChoices,
   h,
   keepFocus,
   messageOf,
@@ -151,7 +151,7 @@ function drawCart(/** @type {any} */ next) {
     "aria-label",
     count ? `Cart ${plural(count, "dish", "dishes")}` : "Cart, empty",
   );
-  syncMenu();
+  app.cartShown();
   if (!cart.items.length) {
     fill(
       el,
@@ -438,6 +438,7 @@ function reviewOrder(preview, again = false) {
   );
 }
 
+/** Loads the cart and the orders again. */
 export async function refresh() {
   const mine = app.session;
   if (!app.profile) return;
@@ -450,3 +451,4 @@ export async function refresh() {
     if (mine === app.session) toast(messageOf(e));
   }
 }
+app.refresh = refresh;

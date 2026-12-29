@@ -11,7 +11,7 @@ import {
   searchResultSchema,
 } from "@twiggy/contracts";
 import { authenticate, getProfile } from "../../packages/commerce/src/index.ts";
-import { createTestServer, type Era, type TestServer } from "./mcp-client.ts";
+import { createTestServer, type Era, type TestServer } from "../support/mcp-client.ts";
 
 let s: TestServer;
 beforeAll(async () => {

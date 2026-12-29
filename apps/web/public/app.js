@@ -6,6 +6,7 @@ import { chatPage, CONNECTION, openChat } from "./chat.js";
 import { waitUntilReady } from "./connect.js";
 import { brand, soundButton } from "./header.js";
 import { mascot } from "./mascot.js";
+import { go, here, home, isHome } from "./nav.js";
 import { leaveOrders, ordersPage, resetOrders, showOrders } from "./orders.js";
 import { openSettings, showLimits } from "./profile.js";
 import { loadMenu, loadShops, menuPage, shopsPage } from "./shops.js";
@@ -16,27 +17,17 @@ import { quiet, render, resetVoice } from "./voice.js";
 import { showForm, showLanding } from "./welcome.js";
 
 const root = /** @type {HTMLElement} */ (document.getElementById("app"));
-// The home page has its own place. The app behind it stays as it is, so a running answer or an order is not disturbed.
-const home = /** @type {HTMLElement} */ (document.getElementById("home"));
 
-// ---------- Pages. The address after # names the page, so Back and links work. ----------
+// ---------- Pages ----------
 
 const PAGES = /** @type {const} */ ([
   ["genie", "Genie", "chat"],
   ["shops", "Restaurants", "shops"],
   ["orders", "Orders", "orders"],
 ]);
-const here = () => location.hash.replace(/^#\/?/, "");
 let current = "";
 /** Where the chat's back button leads on a phone. */
 let behind = "shops";
-export const isHome = () => !home.hidden;
-
-/** @param {string} path */
-export function go(path) {
-  if (here() === path) return;
-  location.hash = `#/${path}`;
-}
 window.addEventListener("hashchange", () => {
   if (app.options) show();
 });
@@ -65,7 +56,7 @@ function show() {
   if (!app.profile) {
     document.title = "Twiggy Genie: start";
     window.scrollTo(0, 0);
-    return showForm(root, /** @type {any} */ (form));
+    return showForm(root, /** @type {any} */ (form), enter);
   }
   const [name = "", id = ""] = path.split("/");
   const page =
@@ -97,7 +88,7 @@ function show() {
 }
 
 /** The signed-in app. */
-export async function enter() {
+async function enter() {
   const mine = ++app.session;
   const [p, c, o] = await Promise.all([api.profile(), api.cart(), api.orders()]);
   if (mine !== app.session) return;
@@ -134,7 +125,12 @@ export async function enter() {
         ),
         h("h1", null, brand()),
         h("nav", { class: "main-nav", "aria-label": "Pages" }, homeTab, links()),
-        h("button", { class: "limits", id: "limits", onclick: openSettings, title: "Change your profile" }),
+        h("button", {
+          class: "limits",
+          id: "limits",
+          onclick: () => openSettings(signOut),
+          title: "Change your profile",
+        }),
         soundButton(),
         h(
           "button",
@@ -174,7 +170,7 @@ app.signedOut = () => {
   leave("login");
   toast("Please log in again.");
 };
-export async function signOut() {
+async function signOut() {
   await api.logOut();
   store.clear();
   leave("");

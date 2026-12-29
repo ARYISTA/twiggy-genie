@@ -4,8 +4,8 @@ import { schema } from "../../packages/commerce/src/index.ts";
 import { historyFor, recentTurns, summaryFor } from "../../packages/genie/src/conversations.ts";
 import { LlmError, type LlmRequest } from "../../packages/genie/src/index.ts";
 import { createApp } from "../../apps/server/src/app.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
-import { chat } from "./genie-client.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

@@ -87,6 +87,9 @@ The model chooses tools and words. Code decides everything else. Details: [docs/
 
 - There is no framework and no build step. `api.js` calls the REST API, `app.js` picks the page from the address
   (`#/genie`, `#/shops`, `#/orders`), and each page has its own module. None of them decides what may be ordered.
+- The modules never import each other in a circle, which a test checks. What several pages need is in `nav.js`, `face.js`,
+  `state.js` and `ui.js`. `state.js` also holds the few functions that a lower module must call in a higher one.
+- The server compresses every text file of the page once, when it starts, with Brotli and gzip.
 - Restaurants and menus come from the REST routes that also serve other clients. The server filters them by diet and
   allergies, and gives the reason for each dish that a menu lists as not available.
 - Every picture is drawn in code by `art.js`: food, shops, Genie and the courier. There are no image files to license.

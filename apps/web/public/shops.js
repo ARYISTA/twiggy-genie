@@ -1,24 +1,11 @@
 // Restaurants and menus. The server decides what is shown and what can be ordered.
 import { food, signature, storefront } from "./art.js";
-import { fetching, mascot } from "./mascot.js";
-import { go } from "./app.js";
 import { addDish, stepper } from "./cart.js";
+import { fetching, mascot } from "./mascot.js";
+import { go } from "./nav.js";
 import { cascade, icon, pixels, scene } from "./stage.js";
-import { api, app } from "./state.js";
+import { api, app, knowCuisine } from "./state.js";
 import { $, during, fill, h, messageOf, plural, rupees, words } from "./ui.js";
-
-/** `cuisine` by restaurant id, so an order can show the right shop. @type {Map<string, Promise<string>>} */
-const cuisines = new Map();
-/** @param {string} id @returns {Promise<string>} */
-export function cuisineOf(id) {
-  let known = cuisines.get(id);
-  if (!known) {
-    known = api.menu(id).then((m) => m.restaurant.cuisine);
-    known.catch(() => cuisines.delete(id));
-    cuisines.set(id, known);
-  }
-  return known;
-}
 
 const filter = { query: "", cuisine: "", cheap: false, fast: false, spicy: false };
 /** Every cuisine in the user's city, from a list without filters. @type {string[]} */
@@ -125,7 +112,7 @@ export async function loadShops() {
       !plain && !offered.length ? api.restaurants({ limit: 20 }) : null,
     ]);
     if (mine !== asked || !grid.isConnected) return;
-    for (const r of found.restaurants) cuisines.set(r.id, Promise.resolve(r.cuisine));
+    found.restaurants.forEach(knowCuisine);
     const all = plain ? found : every;
     if (all) {
       offered = [...new Set(all.restaurants.map((r) => r.cuisine))];
@@ -241,7 +228,7 @@ export async function loadMenu(id) {
     const found = await api.menu(id);
     if (mine !== askedMenu || !page.isConnected) return;
     const { restaurant: r } = found;
-    cuisines.set(r.id, Promise.resolve(r.cuisine));
+    knowCuisine(r);
     const good = found.dishes.filter((d) => d.can_order);
     const rest = found.dishes.filter((d) => !d.can_order);
     menu = { id, dishes: good };
@@ -349,7 +336,7 @@ const dishCard = (d) =>
   );
 
 /** Shows on the open menu what is in the cart. */
-export function syncMenu() {
+function syncMenu() {
   if (!menu || !app.cart) return;
   for (const dish of menu.dishes) {
     const slot = document.querySelector(`[data-dish="${dish.id}"] .slot`);
@@ -383,6 +370,7 @@ export function syncMenu() {
     if (held) (buttons.find((b) => b.getAttribute("aria-label") === held) ?? buttons.at(-1))?.focus();
   }
 }
+app.cartShown = syncMenu;
 /** After a change of the profile, other dishes may be shown. */
 export function forgetShops() {
   // Answers that are still on their way were made for the old profile.

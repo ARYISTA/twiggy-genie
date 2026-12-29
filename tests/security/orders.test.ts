@@ -17,7 +17,7 @@ import {
   updateProfile,
   viewCart,
 } from "../../packages/commerce/src/index.ts";
-import { createTestCommerce, expectError, type TestCommerce } from "../integration/commerce.ts";
+import { createTestCommerce, expectError, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

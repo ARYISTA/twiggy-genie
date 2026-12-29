@@ -11,8 +11,8 @@ import { createApp } from "../../apps/server/src/app.ts";
 import type { RequestRecord } from "../../apps/server/src/api/middleware/request-log.ts";
 import { readConfig } from "../../apps/server/src/config.ts";
 import { assertDatabaseReady } from "../../packages/commerce/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
-import { createTestDatabase } from "./database.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { createTestDatabase } from "../support/database.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SERVER = "apps/server/src/index.ts";

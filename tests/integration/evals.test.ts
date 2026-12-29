@@ -8,7 +8,7 @@ import { type Catalogue, catalogueOf, runCase } from "../../evals/runner.ts";
 import { type Dataset, loadDataset } from "../../packages/commerce/src/seed/dataset.ts";
 import { ALLERGEN_NOTE, NUTS_NOTE } from "../../packages/genie/src/allergens.ts";
 import { type FakeStep, fakeProvider, LlmError } from "../../packages/genie/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 let dataset: Dataset;

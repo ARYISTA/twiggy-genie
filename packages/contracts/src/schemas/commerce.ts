@@ -3,6 +3,7 @@ import { z } from "zod";
 import { problemSchema } from "../errors/index.ts";
 import { vegTypeSchema } from "./dataset.ts";
 import { citySchema, dietSchema, knownAllergenSchema } from "./profile.ts";
+import { textSchema } from "./text.ts";
 
 export const MAX_QUANTITY = 50;
 
@@ -19,7 +20,7 @@ export type OrderStatus = z.infer<typeof orderStatusSchema>;
 
 const rupees = z.number().int().positive().max(1_000_000);
 const spice = z.number().int().min(0).max(5);
-const allergyList = z.array(z.string().trim().min(1).max(40)).max(20);
+const allergyList = z.array(textSchema(40)).max(20);
 const timestamp = z.iso.datetime();
 const restaurantId = z.string().regex(/^R\d{3}$/);
 const dishId = z.string().regex(/^D\d{4}$/);
@@ -27,8 +28,8 @@ const dishId = z.string().regex(/^D\d{4}$/);
 // Accounts
 
 export const addressInputSchema = z.strictObject({
-  label: z.string().trim().min(1).max(40),
-  line: z.string().trim().min(1).max(200),
+  label: textSchema(40),
+  line: textSchema(200),
   city: citySchema,
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
@@ -123,11 +124,7 @@ const extraAllergens = allergyList
   .describe("Extra allergens to avoid in this request. They add to the user's profile and never replace it.");
 
 export const searchInputSchema = z.strictObject({
-  query: z
-    .string()
-    .trim()
-    .min(1)
-    .max(100)
+  query: textSchema(100)
     .optional()
     .describe(
       "A dish or cuisine, such as 'paneer biryani', a full restaurant name, such as 'Chaat Hub 1', or both. Every word must match. " +
@@ -138,13 +135,7 @@ export const searchInputSchema = z.strictObject({
     .describe(
       "Leave this out to find food that can be ordered: the delivery city is the default. Another city can only be browsed; never offer its dishes for ordering.",
     ),
-  cuisine: z
-    .string()
-    .trim()
-    .min(1)
-    .max(40)
-    .optional()
-    .describe("Exact cuisine, such as 'Chinese' or 'Desserts'."),
+  cuisine: textSchema(40).optional().describe("Exact cuisine, such as 'Chinese' or 'Desserts'."),
   veg_only: z
     .boolean()
     .optional()

@@ -3,7 +3,6 @@ import { loadShops, forgetShops } from "./shops.js";
 import { refresh } from "./cart.js";
 import { newChat } from "./chat.js";
 import { brand } from "./header.js";
-import { signOut } from "./app.js";
 import { api, app, defaultAddress } from "./state.js";
 import { $, DIET, dialog, during, fill, h, rupees, toast, words } from "./ui.js";
 
@@ -172,7 +171,8 @@ export function showLimits() {
   );
 }
 
-export function openSettings() {
+/** @param {() => unknown} signOut */
+export function openSettings(signOut) {
   const address = defaultAddress();
   const el = dialog(
     "settings",

@@ -15,7 +15,7 @@ import {
   viewCart,
 } from "../../packages/commerce/src/index.ts";
 import { createConversation } from "../../packages/genie/src/conversations.ts";
-import { createTestCommerce, expectError, START, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, expectError, START, type TestCommerce } from "../support/commerce.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

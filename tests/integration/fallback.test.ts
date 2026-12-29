@@ -10,8 +10,8 @@ import {
   withFallback,
   withLimits,
 } from "../../packages/genie/src/index.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
-import { chat } from "./genie-client.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

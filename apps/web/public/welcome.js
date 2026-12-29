@@ -1,6 +1,5 @@
 // What visitors see before they sign in: the food street, how it works, and the forms.
 import { cloud, courier, food, genie, shop, street } from "./art.js";
-import { enter } from "./app.js";
 import { brand, soundButton } from "./header.js";
 import { hop, mascot } from "./mascot.js";
 import { profileFields, readProfile } from "./profile.js";
@@ -330,8 +329,8 @@ const TABS = /** @type {const} */ ([
 ]);
 /** @typedef {(typeof TABS)[number][0]} Tab */
 
-/** @param {Element} root @param {Tab} tab */
-export function showForm(root, tab) {
+/** @param {Element} root @param {Tab} tab @param {() => Promise<void>} enter opens the app for the new session */
+export function showForm(root, tab, enter) {
   const email = () =>
     h(
       "label",

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { errorResponseSchema } from "../errors/index.ts";
+import { textSchema } from "./text.ts";
 
-export const genieMessageInputSchema = z.strictObject({ text: z.string().trim().min(1).max(1000) });
+export const genieMessageInputSchema = z.strictObject({ text: textSchema(1000) });
 export const conversationCreatedSchema = z.object({ conversation_id: z.uuid() });
 
 /** One tool call, as shown to the user. Confirmation ids are left out. */

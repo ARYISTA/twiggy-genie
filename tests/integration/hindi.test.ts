@@ -1,7 +1,7 @@
 // Ordering in Hindi and Hinglish. The language changes words only: the server and the database are real.
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
-import { chat } from "./genie-client.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
+import { chat } from "../support/genie-client.ts";
 
 let t: TestCommerce;
 beforeAll(async () => {

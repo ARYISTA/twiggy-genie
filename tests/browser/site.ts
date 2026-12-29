@@ -4,7 +4,7 @@ import { serve, type ServerType } from "@hono/node-server";
 import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright-core";
 import { createApp } from "../../apps/server/src/app.ts";
 import { type FakeStep, fakeProvider, type LlmProvider } from "../../packages/genie/src/index.ts";
-import { createTestCommerce } from "../integration/commerce.ts";
+import { createTestCommerce } from "../support/commerce.ts";
 
 export const DESKTOP = { viewport: { width: 1280, height: 800 } };
 export const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };

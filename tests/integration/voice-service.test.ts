@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createApp } from "../../apps/server/src/app.ts";
 import { MAX_AUDIO_BYTES } from "../../apps/server/src/api/routes/voice.ts";
 import { elevenLabs, voiceConfigSchema, voiceFromConfig } from "../../apps/server/src/voice/elevenlabs.ts";
-import { createTestCommerce, type TestCommerce } from "./commerce.ts";
+import { createTestCommerce, type TestCommerce } from "../support/commerce.ts";
 
 const KEY = "test-key-that-must-stay-here";
 type Seen = { path: string; key: unknown; body: string };
