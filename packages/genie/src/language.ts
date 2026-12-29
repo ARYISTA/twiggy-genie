@@ -90,13 +90,22 @@ export function spendingLimit(text: string): number | null {
 }
 
 const FOOD = String.raw`(?:tree ?nuts?|peanuts?|groundnuts?|nuts?|almonds?|cashews?|walnuts?|pistachios?|hazelnuts?|soya|soy|dairy|milk|lactose|gluten|wheat|eggs?|shellfish|prawns?|shrimps?|crabs?|lobsters?)`;
-const LIST = String.raw`${FOOD}(?:\s*(?:,|and|or|&|\/)\s*(?:and |or |no )?${FOOD})*`;
+const LIST = String.raw`${FOOD}(?:\s*(?:,|and|or|&|\/)\s*(?:and |or |no )?(?:(?:any|all|some) (?:(?:kinds?|types?|sorts?) of )?|(?<=\b(?:and|or) )the )?${FOOD})*`;
+/** What may stand before the food: "any kind of nuts", "the peanuts", "anything with milk". */
+const SOME = String.raw`(?:(?:any|all|every|some|most|both|the|a|an|my|these|those|certain|following:?|(?:kinds?|types?|sorts?|forms?|lots?) of|of|(?:anything|everything|something|things?|foods?|dish(?:es)?|products?) (?:with|containing|like|made (?:with|of|from)|(?:that|which) (?:has|have|contains?|includes?)))\s+)*`;
+const CANNOT = String.raw`(?:(?:do|does)(?:n'?t| not) eat|never eat|(?:can(?:'?t| ?not)|must(?:n'?t| not)|should(?:n'?t| not)|not able to|unable to|not allowed to) (?:eat|have|take|drink|consume|tolerate|digest))`;
 const AVOID = [
+  // "No the milk is fine" is an answer and not a wish.
   new RegExp(
-    String.raw`\b(?:no|without|avoid|don'?t eat|can'?t (?:eat|have))\s+(?:any\s+)?(${LIST})\b`,
+    String.raw`\b(?:no(?!\s+(?:the|a|an|my|these|those|all|both|some|most)\b)|without|avoid|${CANNOT})\s+${SOME}(${LIST})\b`,
     "gi",
   ),
-  new RegExp(String.raw`\b(${FOOD})[ -](?:free|allergy|allergic)\b`, "gi"),
+  new RegExp(String.raw`\b(${FOOD})[ -]free\b`, "gi"),
+  new RegExp(String.raw`\b(${LIST})[ -](?:allergy|allergies|allergic)\b`, "gi"),
+  new RegExp(
+    String.raw`\ballerg(?:y|ies|ic)(?:\s+(?:is|are|includes?)(?:\s+to)?\s*:?|\s*:)\s*${SOME}(${LIST})\b`,
+    "gi",
+  ),
 ];
 /** Hindi names of foods that people avoid. */
 const HINDI_FOODS: Record<string, string> = {
@@ -121,35 +130,37 @@ const inEnglish = (text: string) =>
   text.replace(/\p{L}+/gu, (w) => HINDI_FOODS[w.toLowerCase()] ?? w).replace(/\b(aur|ya)\b/gi, "and");
 /** The same wishes in Hinglish: "peanut se allergy hai", "bina doodh ke", "egg nahi chahiye". */
 const AVOID_HINGLISH = [
-  new RegExp(String.raw`\b(${LIST}) (?:se|ki|ka) (?:\p{L}+ ){0,2}allerg`, "giu"),
+  new RegExp(
+    String.raw`\b(${LIST}) (?:(?:wal[aei]|val[aei]) (?:\p{L}+ )?)?(?:se|ki|ka) (?:\p{L}+ ){0,2}allerg`,
+    "giu",
+  ),
+  new RegExp(String.raw`\ballerg(?:y|ic) (?:hai|hoon|hain),? (${LIST}) se\b`, "gi"),
   new RegExp(String.raw`\bbina (${LIST})\b`, "gi"),
   new RegExp(String.raw`\b(${LIST}) ke bina\b`, "gi"),
   new RegExp(
-    String.raw`\b(${LIST}) (?:nahi|nahin|nhi|mat) (?:chahiye|khat[aeiou]|kha|daal|dal|dena|do|hona|ho)`,
+    String.raw`\b(${LIST}) (?:nahi|nahin|nhi|mat) (?:chahiye|khat[aeiou]|kha|le sak|let[aei]|daal|dal|dena|do|hona|ho)`,
     "gi",
   ),
 ];
 const ALLERGIC = /(?<!\bnot )\b(?:allergic|allergy|allergies) to\s+([^.!?;]+)/gi;
-const NOT_FOOD = new Set([
-  "",
-  "it",
-  "that",
-  "this",
-  "them",
-  "anything",
-  "nothing",
-  "everything",
-  "some",
-  "any",
-]);
+const NOT_FOOD = new Set(
+  (
+    " it that this them these those anything nothing everything something some any all the both a an certain most " +
+    "many few lots other food foods dish dishes thing things stuff what which in on at for from with of to me you i"
+  ).split(" "),
+);
+/** Phones type ’ in "can’t". The patterns below know ' only. */
+const plain = (text: string) => text.replace(/[’‘ʼ´`＇]/g, "'").replace(/\s+/g, " ");
+const splitList = (list: string) => list.toLowerCase().split(/\s*(?:,|&|\/|\band\b|\bor\b)\s*/);
+const withoutSome = (item: string) => item.replace(new RegExp(`^(?:no )?${SOME}`, "i"), "").trim();
 
 /**
  * Foods the user says they must avoid. "Allergic to sesame" is kept even though restaurants do not report sesame:
  * the server then refuses, because it cannot check.
  */
 export function foodsToAvoid(message: string): string[] {
-  const text = inEnglish(message);
-  const split = (list: string) => list.toLowerCase().split(/\s*(?:,|&|\/|\band\b|\bor\b)\s*/);
+  const text = inEnglish(plain(message));
+  const split = (list: string) => splitList(list).map(withoutSome);
   const listed = [...AVOID, ...AVOID_HINGLISH].flatMap((p) =>
     [...text.matchAll(p)].flatMap((m) => split(m[1]!)),
   );
@@ -159,10 +170,69 @@ export function foodsToAvoid(message: string): string[] {
     // After the first item, unknown words are more likely the next part of the sentence than a food.
     return items.filter((item, i) => i === 0 || new RegExp(`^${FOOD}$`, "i").test(item));
   });
-  return [...new Set([...listed, ...declared].map((f) => f.replace(/^no /, "").trim()))].filter(
-    (f) => !NOT_FOOD.has(f),
-  );
+  return [...new Set([...listed, ...declared])].filter((f) => !NOT_FOOD.has(f));
 }
+
+const ALLERGY = /\ballerg(?:y|ies|ic)\b/;
+const NO_ALLERGY =
+  /\b(?:no|not|without|never|(?:do|does|have|has)(?:n't|nt| not)(?: have| had)?) (?:(?:any|known|food|a|an|the|such|really|other) )*allerg(?:y|ies|ic)\b|\ballerg(?:y|ies|ic) (?:nahi|nahin|nhi|nai)\b/g;
+const ABOUT_ALLERGIES =
+  /\ballerg(?:y|ies|ic)[ -](?:info\w*|warnings?|notes?|advice|settings?|details?|data|labels?)\b/g;
+/** "Anything I'm allergic to" means the allergies that are already known. */
+const KNOWN_ONES =
+  /\b(?:that|what|which|anything|something|things?|foods?|dish(?:es)?) (?:i'?m|i am) allergic to\b/g;
+const NEW_ONE =
+  /\ballergic to \S|\b(?:have|has|got|having) (?:an?|another|one more) (?:[\p{L}-]+ ){0,3}allerg|\b(?:another|new|other|one more) (?:[\p{L}-]+ )?allerg|\bse (?:\p{L}+ ){0,2}allerg/u;
+
+/**
+ * The message speaks of an allergy, but no food was understood. Code then asks, because a model may miss it. When some
+ * allergies are known already, only a new one counts: "remember my allergies" needs no question.
+ */
+export function mentionsUnclearAllergy(message: string, someKnown: boolean): boolean {
+  if (foodsToAvoid(message).length || wantsProfileChange(message)) return false;
+  let said = plain(message).toLowerCase().replace(NO_ALLERGY, " ").replace(ABOUT_ALLERGIES, " ");
+  if (someKnown) said = said.replace(KNOWN_ONES, " ");
+  return (someKnown ? NEW_ONE : ALLERGY).test(said);
+}
+
+/** Around the food in an answer: "it's peanuts", "til se", "sesame please". */
+const AROUND = new Set(
+  "it s i m am is are to se hai hain hoon ki ka mujhe mujhko mera meri my mainly mostly only just also please pls ji allergy allergies allergic".split(
+    " ",
+  ),
+);
+/** With one of these, an unknown word is no food: "not sure", "show me dosa". */
+const NO_ANSWER = new Set(
+  (
+    "yes yep yeah yup ok okay sure haan nahi nahin no not none nope never mind don dont know idea pata maloom skip thanks " +
+    "thank problem hi hello show find order get give want add track cancel cart remove where why how who when dikhao do kya"
+  ).split(" "),
+);
+/**
+ * The foods in the answer to "Which food are you allergic to?". There a bare "peanuts" or "sesame" is an allergy. An
+ * unknown food must be short, and `namesDish` says that the message asks for a dish instead.
+ */
+export function allergyAnswer(message: string, namesDish: boolean): string[] {
+  const text = inEnglish(plain(message)).replace(/[.!?;:]+/g, ",");
+  const answered = splitList(text).flatMap((item) => {
+    const known = item.match(new RegExp(String.raw`\b${FOOD}\b`, "gi"));
+    if (known) return known;
+    const spoken = item
+      .replace(/[^\p{L}\p{M}-]+/gu, " ")
+      .trim()
+      .split(" ");
+    const rest = withoutSome(spoken.filter((w) => !AROUND.has(w)).join(" ")).split(" ");
+    const isFood = !namesDish && rest.length <= 2 && !rest.some((w) => NOT_FOOD.has(w) || NO_ANSWER.has(w));
+    return isFood ? [rest.join(" ")] : [];
+  });
+  return [...new Set([...foodsToAvoid(message), ...answered])];
+}
+/** "None" or "no allergies" as the answer to that question. */
+export const deniesAllergy = (text: string): boolean =>
+  plain(text).toLowerCase().search(NO_ALLERGY) >= 0 ||
+  /^(?:no|none|nope|nothing|never ?mind|nahi|nahin|nhi|koi nahi|kuch nahi)\b(?! (?:idea|pata|maloom))/.test(
+    words(text),
+  );
 
 const GENERIC =
   /^(something|anything|food|meals?|dish|dishes|snacks?|lunch|dinner|breakfast|kuch|khana|hungry|bhook|bhookh)$/;

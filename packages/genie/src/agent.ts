@@ -13,11 +13,14 @@ import type { schema } from "@twiggy/commerce";
 import { compact, withoutConfirmationIds } from "./compact.ts";
 import {
   agreesToReplace,
+  allergyAnswer,
+  deniesAllergy,
   foodsToAvoid,
   isConsent,
   isPick,
   isVague,
   lineToSwap,
+  mentionsUnclearAllergy,
   minutesLimit,
   namedRestaurant,
   namesCity,
@@ -201,12 +204,20 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   const now = turn.now ?? new Date();
   const asked = turn.state.replacement;
   const replacement = asked && new Date(asked.expiresAt) > now ? asked : null;
+  const allNames = [...new Set(turn.dishNames?.values() ?? [])];
+  const requested = requestedDishes(text, allNames);
+  const { allergyAsked } = turn.state;
+  const toAvoid = allergyAsked ? allergyAnswer(text, requested.length > 0) : foodsToAvoid(text);
+  const someKnown = turn.profile.allergens.length + turn.state.avoid.length > 0;
+  const allergyUnclear =
+    !toAvoid.length && (allergyAsked ? !deniesAllergy(text) : mentionsUnclearAllergy(text, someKnown));
   const state: schema.ConversationState = {
     // Whatever happens next, this preview cannot be confirmed by a later message.
     pending: null,
     replacement: null,
     spendingLimit: spendingLimit(text) ?? turn.state.spendingLimit,
-    avoid: [...new Set([...turn.state.avoid, ...foodsToAvoid(text)])],
+    avoid: [...new Set([...turn.state.avoid, ...toAvoid])],
+    allergyAsked: allergyUnclear,
     offered: [],
     seen: turn.state.seen ?? [],
   };
@@ -216,8 +227,6 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   const messages: Message[] = [{ role: "user", text: turn.text }];
   const trace: TraceEntry[] = [];
   const calls: CallReport[] = [];
-  const allNames = [...new Set(turn.dishNames?.values() ?? [])];
-  const requested = requestedDishes(text, allNames);
   const finish = (
     outcome: Outcome,
     written: string,
@@ -533,6 +542,9 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     return finish("replied", now === "Your cart is empty." ? now : `I could not clear your cart. ${now}`);
   }
 
+  // Without the food, no rule can protect the user. A cancellation cannot wait for the answer.
+  if (allergyUnclear && !wantsToCancel(text)) return finish("replied", LINES.whichAllergy[lang]);
+
   // Requests that no search can answer get their question straight away. An answer to Genie's own question does not.
   const lastReply = turn.history.findLast((m) => m.role === "assistant")?.text ?? "";
   if (isVague(text) && !lastReply.includes("?")) {
@@ -628,6 +640,9 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     if (!isObject(call.arguments)) return reject("The arguments must be one JSON object.");
     if (call.name === "cancel_order" && !recentlyAsked.some(wantsToCancel)) {
       return reject("The user did not ask to cancel. Ask them first.");
+    }
+    if (allergyUnclear && ["add_to_cart", "preview_order"].includes(call.name)) {
+      return reject("The user has an allergy, but did not say to which food. Ask them first.");
     }
     const args = limited(call.name, call.arguments);
     if (doneBeforeSwitch(call.name, args)) {

@@ -170,6 +170,48 @@ describe("the model cannot loosen the user's rules", () => {
       result: { error: { code: "ALLERGEN_BLOCKED" } },
     });
   });
+  it.each([
+    "I can’t eat peanuts",
+    "I cannot have peanuts",
+    "I am allergic to any kind of nuts",
+    "main peanuts nahi kha sakta",
+    "मैं मूंगफली नहीं खा सकता",
+  ])("blocks a peanut dish after %j", async (text) => {
+    const chikki = await t.ctx.db.query.dishes.findFirst({
+      where: (d, { and, eq, like }) => and(like(d.name, "Peanut Chikki%"), eq(d.restaurantId, "R031")),
+    });
+    const c = await chat(t, [{ calls: [add(chikki!.id), preview] }, { text: "No." }, { text: "No." }]);
+    expect((await c.say(text)).results[0]).toMatchObject({
+      ok: false,
+      result: { error: { code: "ALLERGEN_BLOCKED" } },
+    });
+    expect((await c.cart()).items).toEqual([]);
+    await c.say("yes");
+    expect(await c.orders()).toEqual([]);
+  });
+  it("asks which food an unclear allergy means, and does nothing until it knows", async () => {
+    const c = await chat(t, [{ calls: [add("D0003")] }, { text: "No." }]);
+    for (const text of ["an upma, I have an allergy", "yes", "not sure"]) {
+      const r = await c.say(text);
+      expect(r).toMatchObject({ outcome: "replied", tools: [] });
+      expect(r.reply).toContain("Which food");
+    }
+    expect(c.llm.requests).toHaveLength(0);
+    expect((await c.say("nuts")).results[0]).toMatchObject({
+      result: { error: { code: "ALLERGEN_BLOCKED" } },
+    });
+  });
+  it("goes on when the user says that there is no allergy", async () => {
+    const c = await chat(t, [{ calls: [add("D0001"), preview] }]);
+    await c.say("a dosa, I have an allergy");
+    expect((await c.say("no allergies")).outcome).toBe("awaiting_confirmation");
+  });
+  it("lets the user cancel before the allergy is clear, but adds nothing", async () => {
+    const c = await chat(t, [{ calls: [add("D0001"), preview] }, { text: "Okay." }]);
+    const r = await c.say("cancel my order, I have an allergy");
+    expect(r.results.map((x) => x.ok)).toEqual([false, false]);
+    expect((await c.cart()).items).toEqual([]);
+  });
   it("refuses everything for an allergy that restaurants do not report", async () => {
     const c = await chat(t, [{ calls: [add("D0001")] }, { text: "I cannot check that." }]);
     const r = await c.say("a dosa, I'm allergic to sesame");

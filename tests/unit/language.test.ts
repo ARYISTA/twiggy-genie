@@ -9,7 +9,10 @@ import {
   statesQuantity,
   wantsSpicy,
   wantsToSwap,
+  allergyAnswer,
+  deniesAllergy,
   foodsToAvoid,
+  mentionsUnclearAllergy,
   isConsent,
   spendingLimit,
   wantsToCancel,
@@ -144,10 +147,78 @@ describe("foods to avoid", () => {
     ["I have a peanut allergy", ["peanut"]],
     ["no nuts or dairy", ["nuts", "dairy"]],
     ["allergic to tree nuts", ["tree nuts"]],
+    ["I can’t eat peanuts", ["peanuts"]],
+    ["I don’t eat eggs", ["eggs"]],
+    ["I cannot have peanuts", ["peanuts"]],
+    ["I can not eat any nuts", ["nuts"]],
+    ["I can't have anything with milk", ["milk"]],
+    ["I am allergic to any kind of nuts", ["nuts"]],
+    ["allergic to all nuts", ["nuts"]],
+    ["allergic to the peanuts", ["peanuts"]],
+    ["allergic to some nuts", ["nuts"]],
+    ["allergic to both peanuts and eggs", ["peanuts", "eggs"]],
+    ["allergic to anything with sesame", ["sesame"]],
+    ["allergic to the following: soy, eggs", ["soy", "eggs"]],
+    ["no nuts or any kind of dairy", ["nuts", "dairy"]],
+    ["I can't have the milk or the eggs", ["milk", "eggs"]],
+    ["I have nut allergies", ["nut"]],
+    ["I have a peanut and egg allergy", ["peanut", "egg"]],
+    ["my allergies: peanuts, soy", ["peanuts", "soy"]],
   ])("%j", (text, foods) => expect(foodsToAvoid(text).sort()).toEqual([...foods].sort()));
-  it.each(["egg fried rice please", "I am not allergic to soy", "no problem", "paneer butter masala"])(
-    "%j has none",
-    (text) => expect(foodsToAvoid(text)).toEqual([]),
+  it.each([
+    "egg fried rice please",
+    "I am not allergic to soy",
+    "no problem",
+    "paneer butter masala",
+    "no the milk is fine",
+    "do you not have milk tea",
+    "I am allergic to everything",
+    "is there anything I'm allergic to in this?",
+  ])("%j has none", (text) => expect(foodsToAvoid(text)).toEqual([]));
+});
+
+describe("an allergy without a food that is understood", () => {
+  it.each([
+    "I have an allergy",
+    "a dosa, I’m allergic to that",
+    "I have a til allergy",
+    "til se allergy hai",
+  ])("asks about %j", (text) => {
+    expect(mentionsUnclearAllergy(text, false)).toBe(true);
+    expect(mentionsUnclearAllergy(text, true)).toBe(true);
+  });
+  it.each([
+    "I have no allergies",
+    "I don’t have any food allergies",
+    "I'm not allergic to anything",
+    "mujhe koi allergy nahi hai",
+    "show me the allergy information",
+    "a dosa please",
+    "which allergens does it list?",
+    "I am allergic to nuts",
+  ])("does not ask about %j", (text) => expect(mentionsUnclearAllergy(text, false)).toBe(false));
+  it.each(["remember my allergies", "remove that allergy", "is there anything I'm allergic to in this?"])(
+    "%j means the allergies that are already known",
+    (text) => expect(mentionsUnclearAllergy(text, true)).toBe(false),
+  );
+  it.each([
+    ["peanuts", ["peanuts"]],
+    ["It’s all kinds of nuts", ["nuts"]],
+    ["to peanuts, eggs and sesame", ["peanuts", "eggs", "sesame"]],
+    ["til se", ["til"]],
+    ["sesame seeds please", ["sesame seeds"]],
+    ["peanuts. show me a dosa", ["peanuts"]],
+    ["yes", []],
+    ["not sure", []],
+    ["no allergies", []],
+    ["show me dosa", []],
+  ])("reads the answer %j", (text, foods) => expect(allergyAnswer(text, false)).toEqual(foods));
+  it("does not take a dish for an allergy", () => expect(allergyAnswer("masala dosa", true)).toEqual([]));
+  it.each(["none", "No", "no allergies", "never mind", "koi nahi"])("%j says there is none", (text) =>
+    expect(deniesAllergy(text)).toBe(true),
+  );
+  it.each(["no idea", "yes", "not sure", "nahi pata"])("%j does not", (text) =>
+    expect(deniesAllergy(text)).toBe(false),
   );
 });
 
