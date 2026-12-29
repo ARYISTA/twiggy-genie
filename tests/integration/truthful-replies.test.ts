@@ -107,6 +107,22 @@ describe("the cart", () => {
   });
 });
 
+describe("a message that only talks about clearing the cart", () => {
+  it.each([
+    "should I clear my cart?",
+    "no need to clear my cart",
+    "I didn't ask you to clear my cart",
+    "clear cart nahi karna",
+    "empty cart kyun hai",
+    "कार्ट खाली मत करो",
+  ])("changes nothing after %j", async (text) => {
+    const c = await chat(t, [start, { text: "Okay." }]);
+    await c.say("order a mysore masala dosa");
+    expect(await c.say(text)).toMatchObject({ tools: [], usage: { model_calls: 1 } });
+    expect((await storedCart(c)).items).toHaveLength(1);
+  });
+});
+
 describe("orders", () => {
   it("are not called placed when there is none", async () => {
     const c = await chat(t, [{ text: "Your order has been placed! Enjoy." }]);

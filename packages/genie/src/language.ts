@@ -47,19 +47,37 @@ const REMOVE =
 /** Whether the message can mean that a dish should leave the cart. */
 export const wantsToRemove = (text: string): boolean => REMOVE.test(words(text));
 
+/** The cart in an instruction: "my cart", "the whole basket", "everything in my cart". */
+const MY_CART = "(?:(?:my|the|this|whole|entire) )*(?:cart|basket)";
+const ALL_ITEMS = "(?:everything|all|it all|all (?:of )?(?:(?:the|my|these) )?(?:items|dishes|things))";
+const KAR_DO =
+  "(?:kar|karo|kardo|kar do|kar de|kar dena|kar dijiye|kar dein|kijiye|kariye|karna|karna hai|kar sakte (?:ho|hain?))";
+const MERA_CART = "(?:(?:mera|mere|apna|yeh|pura|poora|sara|saara) )*(?:cart|basket)";
+const SAB = "(?:sab|sab kuch|sabhi|sara|saara)(?: (?:items?|dish|dishes|saman|samaan))?";
+const HATA_DO = "(?:hata|nikal|remove kar|delete kar|clear kar) (?:do|de|dena|dijiye|dein)|hatao|nikalo";
+/** All ways to ask for an empty cart. Only a message that is one of these from start to end counts. */
 const CLEAR_CART = [
-  /\b(clear|empty|reset|discard|wipe)( out)? (\w+ ){0,3}(cart|basket)\b/,
-  /\b(remove|delete|clear) (everything|all|all (the |my )?(items|dishes))( (from|in) (my |the )?(cart|basket))?( please| pls| now)*$/,
-  /\b(cart|basket) (ko )?(khali|khaali|saaf|clear|empty) (kar|karo|kardo|karna|kijiye)\b/,
-];
-/** The whole message asks to empty the cart. A question, a "not" or a second wish is left to the model. */
+  `(?:clear|empty|reset|discard|wipe|clean)(?: out)? (?:everything (?:in|from) )?${MY_CART}(?: ${KAR_DO})?`,
+  `(?:remove|delete|clear|discard) ${ALL_ITEMS}(?: (?:from|in) ${MY_CART})?`,
+  `take ${ALL_ITEMS} out(?: of ${MY_CART})?`,
+  `${MERA_CART} (?:ko )?(?:pura |poora )?(?:khali|khaali|saaf|clear|empty) ${KAR_DO}`,
+  `(?:${MERA_CART} (?:mein )?se )?${SAB} (?:${HATA_DO})`,
+].join("|");
+const BEFORE = "(?:(?:please|pls|kripya|ok|okay|yes|haan|hey|genie|just|now|actually|abhi) )*";
+const AFTER = "(?: (?:please|pls|now|right now|completely|for me|thanks|thank you|genie|ji|abhi))*";
+const ASK_YOU = "(?:(?:can|could|will|would) you|kya (?:aap|tum)) (?:please )?";
+const I_WANT = "(?:i (?:want|need|would like|d like) (?:you )?to|go ahead and) ";
+const CLEAR = new RegExp(`^${BEFORE}(?:${ASK_YOU}|${I_WANT})?(?:${CLEAR_CART})${AFTER}$`);
+const CLEAR_ASKED = new RegExp(`^${BEFORE}${ASK_YOU}(?:${CLEAR_CART})${AFTER}$`);
+/**
+ * The whole message tells Genie to empty the cart. A "not", a second wish or any other word leaves it to the model, and
+ * so does a question, unless it is a polite "can you clear my cart?".
+ */
 export function wantsToClearCart(text: string): boolean {
-  const said = words(text).replaceAll("?", "").trim();
-  return (
-    CLEAR_CART.some((p) => p.test(said)) &&
-    !/^(did|have|has|is|are|was|were|why|what|how|when|where|who|will|if)\b/.test(said) &&
-    !/\b(not|don ?t|dont|never|mat|without|instead|then|after|add|order|if|but|unless)\b/.test(said)
-  );
+  const said = words(text);
+  return said.includes("?")
+    ? CLEAR_ASKED.test(said.replaceAll("?", " ").replace(/\s+/g, " ").trim())
+    : CLEAR.test(said);
 }
 
 const PROFILE_CHANGE = [
