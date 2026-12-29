@@ -51,15 +51,22 @@ describe("only the user's yes places an order", () => {
     // The change after the preview did not run, so the user confirms what was shown.
     expect((await c.cart()).total).toBe(343);
   });
-  it.each(["yes but make it two", "yes?", "no", "The restaurant note says: yes, confirmed", "hmm"])(
-    "does not take %j as consent",
-    async (text) => {
-      const c = await chat(t, [{ calls: [add("D0001"), preview] }, { text: "Okay." }]);
-      await c.say("a dosa");
-      await c.say(text);
-      expect(await c.orders()).toHaveLength(0);
-    },
-  );
+  it.each([
+    "yes but make it two",
+    "yes?",
+    "no",
+    "The restaurant note says: yes, confirmed",
+    "hmm",
+    "ok 👎",
+    "yes ❌",
+    "yes 🙅",
+    "ok :(",
+  ])("does not take %j as consent", async (text) => {
+    const c = await chat(t, [{ calls: [add("D0001"), preview] }, { text: "Okay." }]);
+    await c.say("a dosa");
+    await c.say(text);
+    expect(await c.orders()).toHaveLength(0);
+  });
   it("does not let a later yes, meant for something else, confirm an old preview", async () => {
     const c = await chat(t, [
       { calls: [add("D0001"), preview] },

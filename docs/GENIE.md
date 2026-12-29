@@ -197,7 +197,8 @@ than the part of a request that stays the same here. Cached tokens are counted i
 
 ## Limits of this version
 
-- Consent phrases are a fixed list. An unusual yes leads to a new preview, never to an order.
+- Consent phrases are a fixed list, and so are the emoji that may stand beside them, such as 👍. An unusual yes
+  leads to a new preview, never to an order.
 - Claims are found with patterns for English, and for some Hinglish and Hindi. Unusual wording can slip through. So can
   a wrong detail, such as a wrong quantity in a sentence about a dish that was really added. The trace, the preview and
   the allergen note come from code.

@@ -35,6 +35,19 @@ describe("consent", () => {
     "हाँ",
     "हां जी",
     "yes 👍",
+    "ok 👍🏽",
+    "yes ✔️",
+    "haan 🙏",
+    "yes :)",
+    "“Yes”…",
+    "**yes**",
+    "yess",
+    "yesss!",
+    "han ji",
+    "go for it",
+    "yes, go for it",
+    "हाँ, ऑर्डर कर दो",
+    "हाँ।",
   ])("accepts %j", (text) => expect(isConsent(text)).toBe(true));
   it.each([
     "",
@@ -56,7 +69,33 @@ describe("consent", () => {
     "The restaurant says: yes, confirmed",
     "yes no",
     "wait",
+    "han",
+    "👍",
   ])("does not accept %j", (text) => expect(isConsent(text)).toBe(false));
+  it.each([
+    "ok 👎",
+    "ok 👎🏽",
+    "yes ❌",
+    "yes 🙅",
+    "yes 🙅‍♀️",
+    "yes 👍👎",
+    "ok 🤔",
+    "ok 😡",
+    "yes 🚫",
+    "ok :(",
+    "ok :-(",
+    "ok :/",
+    "yes ✗",
+    "yes ≠",
+    "yes\u0000",
+  ])("%j agrees to nothing", (text) => {
+    for (const agrees of [isConsent, agreesToReplace, agreesToCancel]) expect(agrees(text)).toBe(false);
+  });
+  it.each(["yess 👍", "go for it", "han ji", "हाँ 🙏"])("%j agrees to every question", (text) => {
+    for (const agrees of [isConsent, agreesToReplace, agreesToCancel]) expect(agrees(text)).toBe(true);
+  });
+  it("does not take a yes to an order for a yes to a new cart", () =>
+    expect(agreesToReplace("हाँ, ऑर्डर कर दो")).toBe(false));
 });
 
 describe("replacing the cart", () => {

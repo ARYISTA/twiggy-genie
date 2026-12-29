@@ -53,14 +53,17 @@ it.each(["how do I cancel?", "cancel my order"])("asks after %j, and cancels aft
   expect(await c.status()).toBe("CANCELLED");
   expect((await c.history()).awaiting_cancellation).toBe(false);
 });
-it.each(["No, keep my order.", "yes?", "cancel nahi karna"])("keeps the order after %j", async (text) => {
-  const c = await ordered([track, cancel, okay, okay]);
-  await c.say("cancel my order");
-  await c.say(text);
-  // The question is gone, so a later yes answers something else.
-  await c.say("yes");
-  expect(await c.status()).toBe("PLACED");
-});
+it.each(["No, keep my order.", "yes?", "yes 🙅", "cancel nahi karna"])(
+  "keeps the order after %j",
+  async (text) => {
+    const c = await ordered([track, cancel, okay, okay]);
+    await c.say("cancel my order");
+    await c.say(text);
+    // The question is gone, so a later yes answers something else.
+    await c.say("yes");
+    expect(await c.status()).toBe("PLACED");
+  },
+);
 it("does not take a late yes", async () => {
   const c = await ordered([track, cancel, okay]);
   await c.say("cancel my order");
