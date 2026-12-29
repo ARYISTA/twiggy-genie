@@ -17,7 +17,7 @@ import { dishProblems, isJain } from "../policy/policy.ts";
 import { availabilityOf } from "./availability.ts";
 import { catalogueRows } from "./cache.ts";
 import { explainNoMatch } from "./no-match.ts";
-import { readQuery, splitRestaurant } from "./query.ts";
+import { readQuery, splitRestaurant, withoutVeg } from "./query.ts";
 
 export type RestaurantRow = typeof restaurants.$inferSelect;
 export type DishRow = typeof dishes.$inferSelect;
@@ -79,16 +79,27 @@ export async function searchRestaurants(
   userId: string,
   rawInput: SearchInput,
 ): Promise<SearchResult> {
-  const { input, understood } = readQuery(searchInputSchema.parse(rawInput));
-  const names = input.query
+  const { input: read, understood } = readQuery(searchInputSchema.parse(rawInput));
+  const names = read.query
     ? await catalogueRows(ctx.db, "restaurant names", async () =>
         ctx.db.select({ name: restaurants.name }).from(restaurants),
       )
     : [];
-  const wanted = splitRestaurant(
-    input.query ?? "",
+  const split = splitRestaurant(
+    read.query ?? "",
     names.map((r) => r.name),
   );
+  const dishesByName = /\bveg/i.test(split.dish) ? [...(await dishNames(ctx)).values()] : [];
+  const vegDish = withoutVeg(split.dish, (dish) => dishesByName.some((name) => matchesQuery(dish, name)));
+  const wanted = { ...split, dish: vegDish ?? split.dish };
+  const input =
+    vegDish === null
+      ? read
+      : {
+          ...read,
+          veg_only: true,
+          query: [vegDish, split.restaurant].filter(Boolean).join(" ") || undefined,
+        };
   const user = await getUser(ctx.db, userId);
   const location = await deliveryLocation(ctx.db, user);
   const profile = { diet: user.diet, allergens: [...user.allergens, ...(input.exclude_allergens ?? [])] };
@@ -188,6 +199,7 @@ export async function searchRestaurants(
       understood: {
         ...understood,
         dish: wanted.dish || null,
+        ...(vegDish !== null && { veg_only: true }),
         ...(wanted.restaurant && { restaurant: wanted.restaurant }),
       },
     }),

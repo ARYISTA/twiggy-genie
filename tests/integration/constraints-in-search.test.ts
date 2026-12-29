@@ -68,7 +68,67 @@ describe("search", () => {
   });
 });
 
+describe("'veg' before a dish", () => {
+  it.each([
+    ["veg dosa", "dosa"],
+    ["dosa veg", "dosa"],
+    ["veggie dosa", "dosa"],
+    ["veg chinese", "chinese"],
+    ["veg chicken biryani", "chicken biryani"],
+  ])("%j asks for a vegetarian %s", async (query, dish) => {
+    const { understood, dishes } = await find({}, { query });
+    expect(understood).toEqual({ dish, veg_only: true });
+    expect(dishes.every((d) => d.veg_type === "veg")).toBe(true);
+  });
+  it("finds the same dishes as 'vegetarian'", async () => {
+    const veg = await find({}, { query: "veg dosa" });
+    expect(veg.dishes.length).toBeGreaterThan(0);
+    expect(veg.dishes).toEqual((await find({}, { query: "vegetarian dosa" })).dishes);
+  });
+  it.each(["veg biryani", "Veg Hakka Noodles", "veg manchurian", "veg thali"])(
+    "%j stays a name",
+    async (query) => {
+      const { understood, dishes } = await find({ city: "Chennai" }, { query });
+      expect(understood).toEqual({ dish: query });
+      expect(dishes.length).toBeGreaterThan(0);
+      expect(dishes.every((d) => d.name.startsWith("Veg "))).toBe(true);
+    },
+  );
+  it("works with a restaurant's name", async () => {
+    const dosa = await find({}, { query: "veg dosa Chaat Hub 1" });
+    expect(dosa.understood).toEqual({ dish: "dosa", restaurant: "Chaat Hub 1", veg_only: true });
+    expect(dosa.dishes.length).toBeGreaterThan(0);
+    const all = await find({}, { query: "veg Chaat Hub 1" });
+    expect(all.understood).toEqual({ dish: null, restaurant: "Chaat Hub 1", veg_only: true });
+    expect(all.dishes.length).toBeGreaterThan(0);
+  });
+  it("says why a dish that is never vegetarian is not offered", async () => {
+    const { no_match } = await find({ city: "Hyderabad" }, { query: "veg chicken biryani" });
+    expect(no_match).toMatchObject({ reason: "BLOCKED" });
+    expect(no_match!.message).toContain("is not vegetarian");
+  });
+});
+
 describe("Genie", () => {
+  it("adds a dosa after 'a spicy veg dosa', as on the live site on 2026-12-29", async () => {
+    const c = await chat(
+      t,
+      [
+        { calls: [search({ query: "veg dosa", min_spice: 4 })] },
+        {
+          calls: [
+            { name: "add_to_cart", arguments: { dish_id: "D0001", quantity: 1 } },
+            { name: "preview_order", arguments: {} },
+          ],
+        },
+      ],
+      { diet: "veg", allergens: ["peanut"], budget: 500 },
+    );
+    expect(await c.say("a spicy veg dosa please")).toMatchObject({
+      outcome: "awaiting_confirmation",
+      tools: ["search_restaurants", "add_to_cart", "preview_order"],
+    });
+  });
   it.each(CITIES)("offers Jain dishes in %s after the real model's first search", async (city) => {
     const c = await chat(
       t,
