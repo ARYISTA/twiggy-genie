@@ -10,14 +10,25 @@ const words = (text: string) =>
     .replace(/[^\p{L}\p{M}\p{N}?]+/gu, " ")
     .trim();
 
-const YES =
-  /\b(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|proceed|haan|haanji|bilkul|go ahead|do it|place (it|order|the order|my order|this order)|kar do|kardo|kar dijiye|theek hai|thik hai)\b|हाँ|हां|ठीक है|कर दो/gu;
-const FILLER = /\b(please|pls|the|my|this|order|it|now|ji)\b|जी/gu;
+/** Every way to say yes, and what else agrees to one question only. */
+const yesOr = (more: string) =>
+  new RegExp(
+    String.raw`\b(yes+|yep|yeah|yup|ok|okay|sure|confirm|confirmed|proceed|haan|haanji|han ji|bilkul|go ahead|go for it|do it|kar do|kardo|kar dijiye|theek hai|thik hai|${more})\b|हाँ|हां|ठीक है|कर दो`,
+    "gu",
+  );
+const YES = yesOr("place (?:it|order|the order|my order|this order)");
+const FILLER = /\b(please|pls|the|my|this|order|it|now|ji)\b|जी|ऑर्डर|आर्डर/gu;
+
+/** Symbols that agree with a yes, in any skin tone. */
+const POSITIVE = /(?:[👍👌✅✔☑🙏🙌👏🤝💯🎉🥳😀😃😄😁😊🙂😋😍❤]\p{Emoji_Modifier}?\uFE0F?)|:-?\)/gu;
+/** Any other symbol, such as 👎 or ":(", can take the yes back. The list has joiners, which Hindi words can contain. */
+const OTHER_SYMBOL = /[^\p{L}\p{M}\p{N}\s.,!?'"‘’“”*…।\u2010-\u2015\u200B-\u200D\uFEFF-]/u;
 
 /** True only when the whole message is made of these words, with at least one that says yes. */
 function saysOnly(text: string, yes: RegExp, filler: RegExp): boolean {
-  const said = words(text);
-  if (!said || said.includes("?")) return false;
+  const plainText = text.replace(POSITIVE, " ");
+  const said = words(plainText);
+  if (!said || said.includes("?") || OTHER_SYMBOL.test(plainText)) return false;
   const rest = said.replace(yes, " ");
   return rest !== said && rest.replace(filler, " ").trim() === "";
 }
@@ -25,8 +36,7 @@ function saysOnly(text: string, yes: RegExp, filler: RegExp): boolean {
 /** Agreement to an order. "Yes, but make it two" and "yes?" are not consent. */
 export const isConsent = (text: string): boolean => saysOnly(text, YES, FILLER);
 
-const REPLACE_YES =
-  /\b(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|proceed|haan|haanji|bilkul|go ahead|do it|replace|kar do|kardo|kar dijiye|theek hai|thik hai)\b|हाँ|हां|ठीक है|कर दो/gu;
+const REPLACE_YES = yesOr("replace");
 const REPLACE_FILLER = /\b(please|pls|the|my|this|it|now|ji|cart)\b|जी/gu;
 
 /** Agreement to replace the cart. Words about ordering, such as "place the order", answer another question. */
@@ -78,8 +88,7 @@ export const wantsToCancel = (text: string): boolean => {
   return CANCEL.test(said) && !NOT_CANCEL.some((p) => p.test(said));
 };
 
-const CANCEL_YES =
-  /\b(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|proceed|haan|haanji|bilkul|go ahead|do it|cancel (it|order|the order|my order|this order)|kar do|kardo|kar dijiye|theek hai|thik hai)\b|हाँ|हां|ठीक है|कर दो/gu;
+const CANCEL_YES = yesOr("cancel (?:it|order|the order|my order|this order)");
 const CANCEL_FILLER = /\b(please|pls|the|my|this|it|order|now|ji|cancel)\b|जी|कैंसिल|रद्द|ऑर्डर/gu;
 /** Agreement to cancel the order that Genie named. "Cancel" alone can also mean to drop the question. */
 export const agreesToCancel = (text: string): boolean => saysOnly(text, CANCEL_YES, CANCEL_FILLER);
