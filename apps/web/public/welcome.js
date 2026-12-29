@@ -15,7 +15,7 @@ const GUIDE = `${SOURCE}/blob/main/docs/MCP.md`;
 const OUTSIDE = { target: "_blank", rel: "noopener noreferrer" };
 
 /** What a visitor can do. For a signed-in user, what waits for them. */
-function start() {
+function start(/** @type {() => unknown} */ signOut) {
   if (!app.profile)
     return [
       h(
@@ -34,6 +34,7 @@ function start() {
       { class: "start" },
       h("a", { class: "button primary", href: "#/genie" }, "Open app"),
       h("a", { class: "button", href: "#/shops" }, "See restaurants"),
+      h("button", { type: "button", onclick: signOut }, "Log out"),
     ),
     h(
       "p",
@@ -166,8 +167,8 @@ function assistants() {
   );
 }
 
-/** The home page. Logged-in users see it as well. @param {Element} root @param {boolean} arrived from another page */
-export function showLanding(root, arrived) {
+/** The home page. Logged-in users see it as well. @param {Element} root @param {boolean} arrived from another page @param {() => unknown} signOut */
+export function showLanding(root, arrived, signOut) {
   const speaks = app.options.genie && canListen();
   const page = h(
     "div",
@@ -225,7 +226,7 @@ export function showLanding(root, arrived) {
             null,
             "Order food by chatting with a genie who never forgets your diet, your allergies or your budget.",
           ),
-          start(),
+          start(signOut),
         ),
         h("div", { class: "star" }, mascot("idle", 3, { friendly: true }), pixels(cloud(), 4)),
       ),

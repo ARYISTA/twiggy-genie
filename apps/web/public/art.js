@@ -1427,7 +1427,7 @@ export function steam(frame) {
   }
   return s;
 }
-/** Small signs, 16 × 16. @param {"cart" | "chat" | "shops" | "orders" | "star" | "clock" | "chilli" | "check" | "bang" | "search" | "pin" | "leaf" | "home" | "sound" | "mute" | "mic" | "micoff" | "play" | "pause" | "close" | "back" | "send"} name */
+/** Small signs, 16 × 16. @param {"cart" | "chat" | "shops" | "orders" | "star" | "clock" | "chilli" | "check" | "bang" | "search" | "pin" | "leaf" | "home" | "sound" | "mute" | "mic" | "micoff" | "play" | "pause" | "close" | "back" | "send" | "exit"} name */
 export function sign(name) {
   const s = new Sprite(18, 18);
   if (name === "cart")
@@ -1552,7 +1552,12 @@ export function sign(name) {
   else if (name === "close") return s.line(4, 4, 13, 13, INK, 2).line(13, 4, 4, 13, INK, 2);
   else if (name === "back")
     return s.line(3, 9, 15, 9, INK, 2).line(3, 9, 8, 4, INK, 2).line(3, 9, 8, 14, INK, 2);
-  else if (name === "send")
+  else if (name === "exit") {
+    // A door, and an arrow out of it.
+    s.box(2, 2, 7, 14, R("tomato"), 0.8, 0.5);
+    s.outline();
+    return s.line(7, 9, 16, 9, INK, 2).line(16, 9, 13, 6, INK, 2).line(16, 9, 13, 12, INK, 2);
+  } else if (name === "send")
     return s.line(2, 9, 14, 9, "#ffffff", 2).line(14, 9, 9, 4, "#ffffff", 2).line(14, 9, 9, 14, "#ffffff", 2);
   else if (name === "leaf") s.ball(9, 9, 7, 5, R("leaf"), { lift: 0.5 }).line(4, 13, 13, 5, "#d0ec92");
   return name === "check" || name === "bang" ? s : s.outline();
