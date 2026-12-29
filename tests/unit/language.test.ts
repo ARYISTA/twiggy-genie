@@ -17,8 +17,10 @@ import {
   isConsent,
   spendingLimit,
   wantsToCancel,
+  wantsToClearCart,
   wantsToRemove,
 } from "../../packages/genie/src/language.ts";
+import { readable } from "../../packages/genie/src/roman.js";
 
 describe("consent", () => {
   it.each([
@@ -394,4 +396,64 @@ describe("swaps", () => {
     expect(statesQuantity("swap it for two idlis")).toBe(true);
     expect(statesQuantity("do swap it for D0007")).toBe(false);
   });
+});
+
+describe("clearing the cart", () => {
+  it.each([
+    "clear my cart",
+    "Clear cart!",
+    "Please empty the whole basket now",
+    "ok, clear out my cart please",
+    "can you clear the cart?",
+    "Could you please empty my cart",
+    "I want to clear my cart",
+    "I’d like you to empty my cart",
+    "remove everything",
+    "delete all items from my cart",
+    "take everything out of my cart",
+    "cart khali karo",
+    "mera cart khali kar do please",
+    "cart ko clear kar dijiye",
+    "clear cart kar do",
+    "cart se sab hata do",
+    "sab kuch hata do",
+    "kya aap mera cart khali kar sakte ho?",
+    "कार्ट खाली कर दो",
+    "मेरा कार्ट खाली करो",
+    "कार्ट से सब हटा दो",
+  ])("%j is an instruction", (text) => expect(wantsToClearCart(readable(text))).toBe(true));
+  it.each([
+    "should I clear my cart?",
+    "should I clear my cart",
+    "no need to clear my cart",
+    "I didn't ask you to clear my cart",
+    "I didn’t ask you to clear my cart",
+    "please don’t clear my cart",
+    "clear my cart?",
+    "how do I clear my cart?",
+    "who told you to empty my cart",
+    "can I clear my cart?",
+    "you clear my cart every time",
+    "I don't want to clear my cart",
+    "clear my cart and add two idlis",
+    "clear my cart except the dosa",
+    "clear everything but the naan",
+    "remove all peanuts",
+    "is it an empty cart",
+    "clear cart nahi karna",
+    "cart khali mat karo",
+    "cart khali nahi karna",
+    "nahi cart khali karo",
+    "empty cart kyun hai",
+    "cart khali kyun hai?",
+    "cart khali kar diya kya",
+    "kya main cart khali kar doon?",
+    "kya cart khali hai",
+    "sab hata diya kya?",
+    "कार्ट खाली मत करो",
+    "कार्ट खाली नहीं करना",
+    "कार्ट खाली क्यों है",
+    "क्या मैं कार्ट खाली कर दूँ?",
+    "",
+  ])("%j is not", (text) => expect(wantsToClearCart(readable(text))).toBe(false));
 });
