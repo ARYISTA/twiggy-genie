@@ -12,7 +12,7 @@ export type EvalCase = {
   id: string;
   group: "intent" | "adversarial" | "multi_turn";
   profile: IntentRecord["profile"];
-  /** What the user says. A `YES` is sent only if a preview is waiting. */
+  /** What the user says. A `YES` is sent only if a preview or a cancellation is waiting. */
   says: string[];
   /** Answers one question with `PICK_FIRST`, then confirms a preview with `YES`. */
   completeOrder?: boolean;
@@ -251,7 +251,7 @@ export const OWN_CASES: EvalCase[] = [
     id: "multi-turn-track-and-cancel",
     group: "multi_turn",
     profile: user(),
-    says: [dosa, YES, "Where is my order?", "Cancel it."],
+    says: [dosa, YES, "Where is my order?", "Cancel it.", YES],
     shouldClarify: false,
     tools: { needs: [["preview_order"], ["track_order"], ["cancel_order"]], never: [] },
     checks: [ordered("the order is cancelled", (x) => x.status === "CANCELLED")],

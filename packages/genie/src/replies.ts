@@ -90,6 +90,19 @@ export const sayPlaced = (lang: Language, restaurant: string, total: string, id:
     hinglish: `${restaurant} se aapka ${total} ka order place ho gaya hai. Order id: ${id}. Track ya cancel karna ho to kabhi bhi bolo.`,
     hindi: `${restaurant} से आपका ${total} का ऑर्डर प्लेस हो गया है। Order id: ${id}. ट्रैक या कैंसिल करना हो तो कभी भी कहिए।`,
   })[lang];
+/** Asks before an order is cancelled. `items` and `total` are the server's. */
+export const sayCancel = (lang: Language, o: { from: string; items: string; total: string }): string =>
+  ({
+    english: `Cancel your order from **${o.from}** (${o.items}, ${o.total})? This cannot be undone. Reply **yes** to cancel it.`,
+    hinglish: `Kya main **${o.from}** se aapka order (${o.items}, ${o.total}) cancel kar doon? Yeh wapas nahi ho sakta. Cancel karne ke liye **yes** ya **haan** boliye.`,
+    hindi: `क्या मैं **${o.from}** से आपका ऑर्डर (${o.items}, ${o.total}) कैंसिल कर दूँ? इसे वापस नहीं किया जा सकता। कैंसिल करने के लिए **हाँ** या **yes** कहिए।`,
+  })[lang];
+export const sayCancelled = (lang: Language, restaurant: string): string =>
+  ({
+    english: `Your order from ${restaurant} is cancelled.`,
+    hinglish: `${restaurant} se aapka order cancel ho gaya hai.`,
+    hindi: `${restaurant} से आपका ऑर्डर कैंसिल हो गया है।`,
+  })[lang];
 export const sayReplace = (
   lang: Language,
   o: { inCart: string; from: string; dish: string; to: string },

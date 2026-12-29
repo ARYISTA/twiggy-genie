@@ -80,10 +80,11 @@ export async function runCase(
     });
   };
   const waiting = () => turns.at(-1)?.outcome === "awaiting_confirmation";
+  const cancelling = () => turns.at(-1)?.outcome === "awaiting_cancellation";
 
   for (const text of test.says) {
     if (errors.length) break;
-    if (YES_TEXTS.has(text) && !waiting()) continue;
+    if (YES_TEXTS.has(text) && !waiting() && !cancelling()) continue;
     await say(text);
   }
   if (test.completeOrder && !errors.length) {

@@ -20,6 +20,8 @@ export const conversationSchema = z.object({
   awaiting_confirmation: z.boolean(),
   /** True when the last reply asked whether to replace a cart from another restaurant. */
   awaiting_cart_replacement: z.boolean(),
+  /** True when the last reply asked whether to cancel an order. */
+  awaiting_cancellation: z.boolean(),
   turns: z.array(z.object({ user: z.string(), reply: z.string(), trace: z.array(traceEntrySchema) })),
 });
 
@@ -29,6 +31,8 @@ export const TURN_OUTCOMES = [
   "awaiting_confirmation",
   /** The reply asks whether to replace the cart. A clear yes replaces it and shows a preview. It never orders. */
   "awaiting_cart_replacement",
+  /** The reply names an order and asks whether to cancel it. Only a clear yes in the next message does. */
+  "awaiting_cancellation",
   "order_placed",
   /** The order was refused, or its result is unknown. The reply says which. */
   "order_not_confirmed",

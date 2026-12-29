@@ -3,7 +3,7 @@
 /**
  * @import * as Contracts from "@twiggy/contracts"
  * @typedef {{ genie: boolean, voice: { listen: boolean, speak: boolean }, diets: Contracts.Diet[], allergens: string[], cities: { name: Contracts.City, lat: number, lng: number }[] }} Options
- * @typedef {{ conversation_id: string, awaiting_confirmation: boolean, awaiting_cart_replacement: boolean, turns: { user: string, reply: string, trace: Contracts.TraceEntry[] }[] }} Conversation
+ * @typedef {{ conversation_id: string, awaiting_confirmation: boolean, awaiting_cart_replacement: boolean, awaiting_cancellation: boolean, turns: { user: string, reply: string, trace: Contracts.TraceEntry[] }[] }} Conversation
  */
 
 export class ApiError extends Error {
