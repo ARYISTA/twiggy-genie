@@ -10,7 +10,20 @@ import { syncMenu } from "./shops.js";
 import { sound } from "./sound.js";
 import { fly, icon, pixels, pop, reveal } from "./stage.js";
 import { api, app } from "./state.js";
-import { $, dialog, during, fill, h, messageOf, plural, rupees, time, toast } from "./ui.js";
+import {
+  $,
+  announce,
+  dialog,
+  during,
+  fill,
+  h,
+  keepFocus,
+  messageOf,
+  plural,
+  rupees,
+  time,
+  toast,
+} from "./ui.js";
 
 export const cartPanel = () =>
   h(
@@ -44,17 +57,12 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !document.querySelector("dialog[open]")) openCart(false);
 });
 
-/** Plus and minus for one dish. @param {any} item @param {any} root the buttons are drawn again inside it */
-export function stepper(item, root) {
+/** Plus and minus for one dish. @param {any} item */
+export function stepper(item) {
   const change = (/** @type {number} */ quantity) => (/** @type {any} */ e) =>
     during(e.currentTarget, async () => {
-      const label = e.currentTarget.getAttribute("aria-label");
       try {
-        cartChanged(await api.setQuantity(app.cart, item.dish_id, quantity));
-        // The buttons are new, so the focus has to be put back for people who use the keyboard.
-        root()
-          ?.querySelector(`button[aria-label="${CSS.escape(label)}"]`)
-          ?.focus();
+        changedByHand(await api.setQuantity(app.cart, item.dish_id, quantity));
       } catch (error) {
         await refresh();
         throw error;
@@ -100,8 +108,31 @@ export function cartChanged(next) {
   sound.play(less ? "remove_from_cart" : "add_to_cart");
   if (!less) react("happy", "Good choice", 2200);
 }
+/** The same for a change with the buttons. What Genie does is read aloud from the chat. @param {any} next */
+function changedByHand(next) {
+  const before = app.cart;
+  cartChanged(next);
+  announce(whatChanged(before, next));
+}
+/** @param {any} before @param {any} next */
+function whatChanged(before, next) {
+  if (!next.items.length) return "Your cart is empty.";
+  const quantities = (/** @type {any} */ cart) =>
+    new Map((cart?.items ?? []).map((/** @type {any} */ i) => [i.dish_id, i.quantity]));
+  const [old, now] = [quantities(before), quantities(next)];
+  const more = next.items.find((/** @type {any} */ i) => i.quantity > (old.get(i.dish_id) ?? 0));
+  const less = before?.items.find((/** @type {any} */ i) => i.quantity > (now.get(i.dish_id) ?? 0));
+  const left = now.get((more ?? less)?.dish_id) ?? 0;
+  const what = more ? `Added ${more.name}` : less ? `Removed ${less.name}` : "Cart updated";
+  return `${what}${left > (more ? 1 : 0) ? `, now ${left}` : ""}. Cart total ${rupees(next.total)}.`;
+}
 let shownCount = 0;
 export function showCart(/** @type {any} */ next) {
+  const restore = keepFocus();
+  drawCart(next);
+  restore();
+}
+function drawCart(/** @type {any} */ next) {
   const before = app.cart;
   // Genie's question was about the cart as it was. The server would refuse a yes to it.
   if (before && (before.cart_id !== next.cart_id || before.version !== next.version)) forgetChoices();
@@ -143,7 +174,7 @@ export function showCart(/** @type {any} */ next) {
       pixels(food(i.name), 1),
       h("span", { class: "dish" }, i.name, h("small", null, `${rupees(i.unit_price)} each`)),
       h("span", { class: "money" }, rupees(i.line_total)),
-      stepper(i, () => $("cart")),
+      stepper(i),
     ),
   );
   fill(
@@ -179,7 +210,7 @@ export function showCart(/** @type {any} */ next) {
           "data-act": true,
           disabled: app.busy,
           onclick: (/** @type {any} */ e) =>
-            during(e.currentTarget, async () => cartChanged(await api.clearCart())),
+            during(e.currentTarget, async () => changedByHand(await api.clearCart())),
         },
         "Clear cart",
       ),
@@ -220,7 +251,7 @@ export async function addDish(dish, from) {
     const next = await api.addDish(dish.id, {
       ...(cart.cart_id && { expected: { cart_id: cart.cart_id, version: cart.version } }),
     });
-    cartChanged(next);
+    changedByHand(next);
     land();
   } catch (e) {
     if (!(e instanceof ApiError) || e.code !== "CART_HAS_OTHER_RESTAURANT") {
@@ -268,7 +299,7 @@ function askToReplace(dish, other, land) {
                   },
                 });
                 el.close();
-                cartChanged(next);
+                changedByHand(next);
                 land();
               } catch (error) {
                 sound.play("error");
@@ -331,9 +362,9 @@ function reviewOrder(preview, again = false) {
           onclick: async (/** @type {any} */ e) => {
             const button = e.currentTarget;
             const error = el.querySelector(".error");
-            if (button.disabled) return;
+            if (button.getAttribute("aria-disabled")) return;
             // This id is used once. After any failure the user starts again from the cart.
-            button.disabled = true;
+            button.setAttribute("aria-disabled", "true");
             try {
               const result = await api.placeOrder(preview.confirmation_id);
               el.close();

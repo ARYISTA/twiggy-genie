@@ -348,10 +348,11 @@ export function syncMenu() {
     const state = item ? String(item.quantity) : "none";
     if (/** @type {HTMLElement} */ (slot).dataset.state === state) continue;
     /** @type {HTMLElement} */ (slot).dataset.state = state;
+    const held = slot.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label");
     fill(
       slot,
       item
-        ? stepper(item, () => slot)
+        ? stepper(item)
         : h(
             "button",
             {
@@ -367,6 +368,9 @@ export function syncMenu() {
             "Add",
           ),
     );
+    // "Add" becomes minus and plus, and the last minus becomes "Add".
+    const buttons = [...slot.querySelectorAll("button")];
+    if (held) (buttons.find((b) => b.getAttribute("aria-label") === held) ?? buttons.at(-1))?.focus();
   }
 }
 /** After a change of the profile, other dishes may be shown. */

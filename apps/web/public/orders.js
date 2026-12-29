@@ -7,7 +7,7 @@ import { cuisineOf } from "./shops.js";
 import { sound } from "./sound.js";
 import { alive, isStill, petals, pixels, reveal, scene } from "./stage.js";
 import { api, app } from "./state.js";
-import { $, dialog, during, fill, h, plural, rupees, time, toast, words } from "./ui.js";
+import { $, dialog, during, fill, h, keepFocus, plural, rupees, time, toast, words } from "./ui.js";
 
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 /** @type {Record<string, string>} */
@@ -62,8 +62,7 @@ export function showOrders(/** @type {any[]} */ next) {
   const same = JSON.stringify(next) === JSON.stringify(app.orders);
   app.orders = next;
   const box = $("tracking");
-  // Drawing again would take the focus from a button.
-  if (!box || (same && $("past").childElementCount)) return;
+  if (!box || (same && (box.childElementCount || $("past").childElementCount))) return;
   const active = next.filter(running);
   active.forEach((o) => followed.add(o.order_id));
   for (const badge of document.querySelectorAll(".order-count")) {
@@ -304,6 +303,7 @@ function tracker(first) {
       const [mood, says] = REACTIONS[next.status] ?? ["idle", ""];
       const twiggy = mascot(mood, 1, { dish: next.items[0]?.name ?? "" });
       speeds.update(next);
+      const restore = keepFocus();
       fill(
         text,
         h(
@@ -313,7 +313,7 @@ function tracker(first) {
           h(
             "div",
             { role: "status" },
-            h("h3", { class: "display" }, HEADLINE[next.status]?.(name) ?? words(next.status)),
+            h("h3", { class: "display", tabindex: -1 }, HEADLINE[next.status]?.(name) ?? words(next.status)),
             h("p", null, says),
             demoBadge(next.demo),
           ),
@@ -353,6 +353,7 @@ function tracker(first) {
             ),
         ),
       );
+      restore();
       tick();
       if (before !== next.status) {
         hop(twiggy);

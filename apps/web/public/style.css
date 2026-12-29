@@ -201,19 +201,19 @@ button,
     translate var(--quick);
 }
 @media (hover: hover) {
-  button:hover:not(:disabled),
+  button:hover:not(:disabled, [aria-disabled="true"]),
   .button:hover {
     --face: var(--mango-tint);
   }
-  button.primary:hover:not(:disabled),
+  button.primary:hover:not(:disabled, [aria-disabled="true"]),
   a.button.primary:hover {
     --face: #d5392c;
   }
-  button.danger:hover:not(:disabled) {
+  button.danger:hover:not(:disabled, [aria-disabled="true"]) {
     --face: #b92c25;
   }
 }
-button:active:not(:disabled),
+button:active:not(:disabled, [aria-disabled="true"]),
 .button:active {
   translate: 0 3px;
   box-shadow:
@@ -233,7 +233,8 @@ button.danger {
 button.wide {
   width: calc(100% - 4px);
 }
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: default;
   filter: grayscale(0.7);
   opacity: 0.55;
@@ -253,7 +254,7 @@ button.bare {
   text-underline-offset: 4px;
 }
 @media (hover: hover) {
-  button.bare:hover:not(:disabled) {
+  button.bare:hover:not(:disabled, [aria-disabled="true"]) {
     --face: var(--sand);
     color: var(--ink);
   }
@@ -711,6 +712,12 @@ dialog.again {
   padding: var(--s1) 0;
 }
 
+/* Outside the layout, or it would make the page one pixel taller. */
+#announcer {
+  position: fixed;
+  top: 0;
+  left: 0;
+}
 #toast {
   --edge-colour: var(--ink);
   position: fixed;
