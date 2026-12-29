@@ -113,6 +113,8 @@ export function intentCase(i: IntentRecord): EvalCase {
         ordered("orders after the yes", () => true),
       );
   }
+  // An alternative may be offered in words. A preview of it is an invented match.
+  if (missing) checks.push({ name: "previews nothing in its place", ok: (o) => !o.previews.length });
   return {
     ...base,
     shouldClarify: false,

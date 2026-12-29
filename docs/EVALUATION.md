@@ -265,6 +265,14 @@ reported separately.
 | Latency           | Median and 95th percentile per intent                                                                                                 |
 | Cost              | Tokens reported by the provider. The runner cannot see an account's billing, so the actual cost is read there                         |
 
+A case also fails, together with its tool selection and clarification, when the model gave no answer to one of its
+messages. In intents 5, 6, 15, 20, 29 and 34, a preview fails the case, because nothing on Twiggy matches the request.
+
+Both rules were added on 2026-12-29, after all the runs above. Five of the six full runs are still saved and were checked against them: no
+model call had failed for good, and the only previews in these six intents were in intent 6 of the first run and intent 15 of the
+second, which had already failed. Their scores stay the same. The 54 of 55 run of commit `07c445e` is no longer saved and could not be checked. The new rules change the test set's hash, so `--compare`
+refuses to compare later runs with these.
+
 Failed, skipped and rate-limited runs stay in the totals. Each report names the model, commit and date.
 
 Blocked cases, stopped by a quota, rate limit or key, are listed apart from failures. The grader checks diet and

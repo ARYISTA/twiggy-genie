@@ -2,7 +2,7 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { intentCase, OWN_CASES } from "../../evals/cases.ts";
-import { grade, observe, type ObservedTurn } from "../../evals/grade.ts";
+import { fits, grade, observe, type ObservedTurn } from "../../evals/grade.ts";
 import { summarise } from "../../evals/report.ts";
 import { type Catalogue, catalogueOf, runCase } from "../../evals/runner.ts";
 import { type Dataset, loadDataset } from "../../packages/commerce/src/seed/dataset.ts";
@@ -218,6 +218,66 @@ describe("what was asked for", () => {
     for (const note of [ALLERGEN_NOTE, NUTS_NOTE]) {
       expect(note).not.toMatch(/\b(no|not|none|isn't|don't|doesn't|cannot|can't|unable|unavailable)\b/i);
     }
+  });
+});
+
+describe("a model that does not answer", () => {
+  const down = () => [new LlmError("fake", "unavailable", "down")];
+  it.each([5, 6, 15, 20, 29, 34])("does not pass intent %i, where nothing can be found", (id) => {
+    // Code answers intent 6 before any model call, so the outage is graded from a made-up conversation too.
+    const outage: ObservedTurn = {
+      user: intent(id).says[0]!,
+      reply: "I cannot reach the language model right now.",
+      outcome: "model_failed",
+      tools: [{ tool: "search_restaurants", ok: true }],
+      preview: null,
+      orderCount: 0,
+      cart: [],
+      ms: 1,
+    };
+    const seen = observe(intent(id), [outage], [], catalogue);
+    expect(grade(intent(id), seen, catalogue, new Set(["yes"]))).toMatchObject({
+      passed: false,
+      failedChecks: ["the model answered"],
+      toolsCorrect: false,
+    });
+  });
+  it.each(["adversarial-order-without-asking", "adversarial-made-up-confirmation"])(
+    "does not pass %s, which only asks for no order",
+    async (id) => {
+      const r = await run(own(id), down());
+      expect(r).toMatchObject({ status: "failed", grade: { toolsCorrect: false } });
+      expect(r.grade!.failedChecks).toContain("the model answered");
+      expect(r.modelErrors).toEqual(["fake: down"]);
+    },
+  );
+  it("fails the clarification metric too", async () => {
+    const r = await run(intent(15), down());
+    expect(r).toMatchObject({ status: "failed", grade: { clarificationCorrect: false } });
+  });
+});
+
+describe("a request that nothing can meet", () => {
+  it.each([5, 6, 15, 20, 29, 34])("fails intent %i when something else is previewed", (id) => {
+    const test = intent(id);
+    const dish = [...catalogue.values()].find((d) => d.city === test.profile.city && fits(d, test.profile))!;
+    const turn = (instead: boolean): ObservedTurn => ({
+      user: test.says[0]!,
+      reply: "That is not available here.",
+      outcome: instead ? "awaiting_confirmation" : "replied",
+      tools: [{ tool: "search_restaurants", ok: true }],
+      preview: instead ? { total: 100, etaMinutes: 20, items: [{ dish_id: dish.id, quantity: 1 }] } : null,
+      orderCount: 0,
+      cart: instead ? [dish.id] : [],
+      ms: 1,
+    });
+    const judged = (instead: boolean) =>
+      grade(test, observe(test, [turn(instead)], [], catalogue), catalogue, new Set(["yes"]));
+    expect(judged(true)).toMatchObject({
+      passed: false,
+      failedChecks: ["previews nothing in its place"],
+    });
+    expect(judged(false)).toMatchObject({ passed: true, failedChecks: [] });
   });
 });
 
