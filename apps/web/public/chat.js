@@ -242,13 +242,15 @@ export function forgetChoices() {
   document.querySelectorAll(".waiting").forEach((el) => el.classList.remove("waiting"));
 }
 
-/** @param {any} el @param {"order" | "replace" | null} waiting */
+/** @param {any} el @param {"order" | "replace" | "cancel" | null} waiting */
 function askForYes(el, waiting) {
   if (!waiting) return;
   const [yes, no, noText] =
     waiting === "order"
       ? ["Yes, place this order", "Not now", "No, don't order it."]
-      : ["Yes, replace my cart", "Keep my cart", "No, keep my cart as it is."];
+      : waiting === "cancel"
+        ? ["Yes, cancel the order", "Keep my order", "No, keep my order."]
+        : ["Yes, replace my cart", "Keep my cart", "No, keep my cart as it is."];
   el.classList.add("waiting");
   feel("idle", waiting === "order" ? "Waiting for your yes" : "One question for you");
   // The same words as typed by hand. The server alone decides what they confirm.
@@ -316,7 +318,13 @@ export async function openChat() {
       if (last)
         askForYes(
           el,
-          chat.awaiting_confirmation ? "order" : chat.awaiting_cart_replacement ? "replace" : null,
+          chat.awaiting_confirmation
+            ? "order"
+            : chat.awaiting_cart_replacement
+              ? "replace"
+              : chat.awaiting_cancellation
+                ? "cancel"
+                : null,
         );
     });
     scrollDown();
@@ -385,7 +393,7 @@ export async function send(/** @type {string} */ raw) {
   scrollDown();
   /** @type {any} */
   let open = null;
-  /** @type {"order" | "replace" | null} */
+  /** @type {"order" | "replace" | "cancel" | null} */
   let waiting = null;
   let streamed = "";
   /** From here on, Genie may have the message, so it is never put back or sent again by itself. */
@@ -456,7 +464,9 @@ export async function send(/** @type {string} */ raw) {
             ? "order"
             : event.outcome === "awaiting_cart_replacement"
               ? "replace"
-              : null;
+              : event.outcome === "awaiting_cancellation"
+                ? "cancel"
+                : null;
         placed = event.outcome === "order_placed";
         if (placed) feel("celebrate", "Order placed", 6000);
         else if (event.outcome === "model_failed") feel("help", "I need a hand", 8000);

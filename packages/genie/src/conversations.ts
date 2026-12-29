@@ -42,6 +42,7 @@ export async function getConversation(ctx: Commerce, userId: string, id: string)
     conversation_id: id,
     awaiting_confirmation: row.state.pending !== null,
     awaiting_cart_replacement: Boolean(row.state.replacement),
+    awaiting_cancellation: Boolean(row.state.cancellation),
     turns: turns.map((t) => ({ user: t.userText, reply: t.reply, trace: t.trace as TraceEntry[] })),
   };
 }

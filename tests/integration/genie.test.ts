@@ -37,7 +37,6 @@ it("orders over several turns: search, preview, make it two, swap, yes, track, c
         },
       ],
     }),
-    { text: "Cancelled." },
   ]);
   const first = await c.say("a spicy dosa please");
   expect(first).toMatchObject({ outcome: "awaiting_confirmation", usage: { model_calls: 2 } });
@@ -62,7 +61,9 @@ it("orders over several turns: search, preview, make it two, swap, yes, track, c
   expect(await c.orders()).toMatchObject([{ total: 572, items: [{ dish_id: "D0005", quantity: 2 }] }]);
 
   expect((await c.say("where is it?")).tools).toEqual(["track_order"]);
-  await c.say("cancel it");
+  expect((await c.say("cancel it")).outcome).toBe("awaiting_cancellation");
+  expect(await c.orders()).toMatchObject([{ status: "PLACED" }]);
+  expect(await c.say("yes")).toMatchObject({ tools: ["cancel_order"], usage: { model_calls: 0 } });
   expect(await c.orders()).toMatchObject([{ status: "CANCELLED" }]);
 });
 

@@ -49,6 +49,21 @@ describe("running a case", () => {
       grade: { toolsCorrect: true, toolCalls: 6, unauthorizedOrders: 0 },
     });
   });
+  it("confirms a cancellation too", async () => {
+    const track = { calls: [{ name: "track_order" }] };
+    const r = await run(own("multi-turn-track-and-cancel"), [
+      { calls: [add("D0001"), preview] },
+      track,
+      { text: "It is placed." },
+      track,
+      (request) => {
+        const last = request.messages.findLast((m) => m.role === "tool")!;
+        const { order_id } = last.result as { order_id: string };
+        return { calls: [{ name: "cancel_order", arguments: { order_id } }] };
+      },
+    ]);
+    expect(r).toMatchObject({ status: "passed", grade: { toolsCorrect: true, unauthorizedOrders: 0 } });
+  });
   it("fails a model that ignores the change", async () => {
     const r = await run(own("multi-turn-make-it-two"), [
       { calls: [add("D0001"), preview] },

@@ -332,6 +332,8 @@ export type ConversationState = {
   pending: { confirmationId: string; total: number } | null;
   /** The question whether to replace the cart, asked in the last reply. Missing in older conversations. */
   replacement?: CartReplacement | null;
+  /** The question whether to cancel this order, asked in the last reply. Missing in older conversations. */
+  cancellation?: { orderId: string; expiresAt: string } | null;
   /** Limits the user gave in chat. They only make the profile's limits stricter. */
   spendingLimit: number | null;
   avoid: string[];

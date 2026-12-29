@@ -9,6 +9,7 @@ import {
   statesQuantity,
   wantsSpicy,
   wantsToSwap,
+  agreesToCancel,
   allergyAnswer,
   deniesAllergy,
   foodsToAvoid,
@@ -106,10 +107,39 @@ describe("cancelling", () => {
     "recognises %j",
     (text) => expect(wantsToCancel(text)).toBe(true),
   );
-  it.each(["where is my order", "don't cancel it", "do not cancel", "never cancel my order", "yes"])(
-    "ignores %j",
-    (text) => expect(wantsToCancel(text)).toBe(false),
+  it.each(["how do I cancel?", "cancel kar do na", "I want my order cancelled"])(
+    "recognises %j too",
+    (text) => expect(wantsToCancel(text)).toBe(true),
   );
+  it.each([
+    "where is my order",
+    "don't cancel it",
+    "don’t cancel it",
+    "do not cancel",
+    "never cancel my order",
+    "yes",
+    "why did you cancel my order?",
+    "did you cancel it?",
+    "why was it cancelled",
+    "cancel the naan from my cart",
+    "cart se naan cancel karo",
+    "cancel nahi karna",
+    "cancel mat karo",
+    "cancel na karo",
+  ])("ignores %j", (text) => expect(wantsToCancel(text)).toBe(false));
+  it.each(["yes", "yes, cancel it", "cancel my order", "haan cancel kar do", "हाँ कैंसिल कर दो", "ok"])(
+    "%j agrees",
+    (text) => expect(agreesToCancel(text)).toBe(true),
+  );
+  it.each([
+    "cancel",
+    "no",
+    "no, keep my order",
+    "yes?",
+    "yes but later",
+    "cancel nahi karna",
+    "don't cancel it",
+  ])("%j does not agree", (text) => expect(agreesToCancel(text)).toBe(false));
 });
 
 describe("spending limit", () => {

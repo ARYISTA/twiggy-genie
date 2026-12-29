@@ -62,8 +62,27 @@ const PROFILE_CHANGE = [
 export const wantsProfileChange = (text: string): boolean => PROFILE_CHANGE.some((p) => p.test(words(text)));
 
 const CANCEL = /\b(cancel|cancelled|call (it|the order) off|call off)\b|कैंसिल|रद्द/u;
-const NOT_CANCEL = /\b(don'?t|do not|never|mat|not) (\w+ ){0,2}cancel/i;
-export const wantsToCancel = (text: string): boolean => CANCEL.test(words(text)) && !NOT_CANCEL.test(text);
+const NOT_CANCEL = [
+  /\b(don ?t|do not|never|mat|not|nahi|nahin|nhi) (\w+ ){0,2}cancel/,
+  /\bcancel (\w+ )?(mat|nahi|nahin|nhi|na (kar\w*|ho\w*))\b/,
+  // Questions about a cancellation that already happened.
+  /\b(why|kyun?|kyon|did (you|it|they|the|my)) (\w+ ){0,4}cancel/,
+  /\b(is|was|were|got|been) cancelled\b/,
+  // A dish leaves the cart. The order stays.
+  /\bcancel (\w+ ){1,6}(from|in) (my |the )?(cart|basket)\b/,
+  /\b(cart|basket) (mein )?se (\w+ ){0,3}cancel/,
+];
+/** Whether the message can be a request to cancel an order. Genie still asks before it cancels. */
+export const wantsToCancel = (text: string): boolean => {
+  const said = words(text);
+  return CANCEL.test(said) && !NOT_CANCEL.some((p) => p.test(said));
+};
+
+const CANCEL_YES =
+  /\b(yes|yep|yeah|yup|ok|okay|sure|confirm|confirmed|proceed|haan|haanji|bilkul|go ahead|do it|cancel (it|order|the order|my order|this order)|kar do|kardo|kar dijiye|theek hai|thik hai)\b|हाँ|हां|ठीक है|कर दो/gu;
+const CANCEL_FILLER = /\b(please|pls|the|my|this|it|order|now|ji|cancel)\b|जी|कैंसिल|रद्द|ऑर्डर/gu;
+/** Agreement to cancel the order that Genie named. "Cancel" alone can also mean to drop the question. */
+export const agreesToCancel = (text: string): boolean => saysOnly(text, CANCEL_YES, CANCEL_FILLER);
 
 const MONEY = String.raw`(₹|rs\.?|inr)?\s*(\d[\d,]*)\b`;
 const NOT_MONEY = String.raw`(?!\s*(?:-?\s*(?:min|hour|hr|km|star|%|people|person|calor|kcal)|(?:rupees\s*|rs\.?\s*)?(?:each|per|apiece)))`;

@@ -12,6 +12,7 @@ import {
 import type { schema } from "@twiggy/commerce";
 import { compact, withoutConfirmationIds } from "./compact.ts";
 import {
+  agreesToCancel,
   agreesToReplace,
   allergyAnswer,
   deniesAllergy,
@@ -76,6 +77,8 @@ import {
   languageFor,
   LINES,
   promisesSafety,
+  sayCancel,
+  sayCancelled,
   sayFinal,
   sayPlaced,
   sayReplace,
@@ -129,7 +132,8 @@ export type TurnResult = {
 };
 
 const SEARCH_LIMIT = 5;
-const REPLACEMENT_MINUTES = 10;
+/** How long a yes counts after Genie asked to replace the cart or to cancel an order. */
+const QUESTION_MINUTES = 10;
 /** Dishes whose allergens are remembered between messages. */
 const MAX_SEEN = 40;
 const LOOKUP_TOOLS = ["search_restaurants", "get_menu"];
@@ -204,6 +208,8 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
   const now = turn.now ?? new Date();
   const asked = turn.state.replacement;
   const replacement = asked && new Date(asked.expiresAt) > now ? asked : null;
+  const toCancel = turn.state.cancellation;
+  const cancellation = toCancel && new Date(toCancel.expiresAt) > now ? toCancel : null;
   const allNames = [...new Set(turn.dishNames?.values() ?? [])];
   const requested = requestedDishes(text, allNames);
   const { allergyAsked } = turn.state;
@@ -215,6 +221,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     // Whatever happens next, this preview cannot be confirmed by a later message.
     pending: null,
     replacement: null,
+    cancellation: null,
     spendingLimit: spendingLimit(text) ?? turn.state.spendingLimit,
     avoid: [...new Set([...turn.state.avoid, ...toAvoid])],
     allergyAsked: allergyUnclear,
@@ -486,6 +493,20 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     );
   }
 
+  if (cancellation && agreesToCancel(turn.text)) {
+    const cancelled = await callTool("cancel_order", { order_id: cancellation.orderId });
+    if (cancelled.ok) {
+      return finish("replied", sayCancelled(lang, (cancelled.result as unknown as Order).restaurant.name));
+    }
+    const { code, message } = cancelled.error;
+    return finish(
+      "replied",
+      code === "UNKNOWN" || code === "INTERNAL"
+        ? "I could not confirm whether the order was cancelled. Ask me to track your latest order."
+        : `I did not cancel the order. ${message}`,
+    );
+  }
+
   if (replacement && agreesToReplace(turn.text)) {
     // The server compares cart, version and restaurant while it holds the lock, so a changed cart is never replaced.
     const added = await callTool("add_to_cart", {
@@ -638,8 +659,17 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     }
     if (!offered.some((t) => t.name === call.name)) return reject(`There is no tool named ${call.name}.`);
     if (!isObject(call.arguments)) return reject("The arguments must be one JSON object.");
-    if (call.name === "cancel_order" && !recentlyAsked.some(wantsToCancel)) {
-      return reject("The user did not ask to cancel. Ask them first.");
+    if (call.name === "cancel_order") {
+      if (!recentlyAsked.some(wantsToCancel)) return reject("The user did not ask to cancel an order.");
+      const { order_id } = call.arguments;
+      const found = await callTool("track_order", order_id === undefined ? {} : { order_id });
+      if (!found.ok) return found;
+      const order = found.result as unknown as Order;
+      if (!order.can_cancel) {
+        return reject(`This order can no longer be cancelled. Its status is ${order.status}.`);
+      }
+      cancelling = order;
+      return refuse("Not done yet: the system asks the user for a yes first.");
     }
     if (allergyUnclear && ["add_to_cart", "preview_order"].includes(call.name)) {
       return reject("The user has an allergy, but did not say to which food. Ask them first.");
@@ -704,6 +734,8 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
 
   /** The arguments of the last `add_to_cart`, which a yes to a cart replacement repeats. */
   let sentToCart: Record<string, unknown> = {};
+  /** The order that the model wants to cancel. The user must agree first. */
+  let cancelling = null as Order | null;
   /** The cart was changed by a swap and the user has not seen it yet. */
   let swapped = false;
 
@@ -800,7 +832,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       version: cart.version,
       restaurantId: cart.new_restaurant.id,
       add: args,
-      expiresAt: new Date(now.getTime() + REPLACEMENT_MINUTES * 60_000).toISOString(),
+      expiresAt: new Date(now.getTime() + QUESTION_MINUTES * 60_000).toISOString(),
     };
     return finish(
       "awaiting_cart_replacement",
@@ -809,6 +841,21 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
         from: cart.restaurant.name,
         dish: `${cart.quantity} × ${cart.dish_name}`,
         to: cart.new_restaurant.name,
+      }),
+    );
+  };
+
+  const askToCancel = (order: Order) => {
+    state.cancellation = {
+      orderId: order.order_id,
+      expiresAt: new Date(now.getTime() + QUESTION_MINUTES * 60_000).toISOString(),
+    };
+    return finish(
+      "awaiting_cancellation",
+      sayCancel(lang, {
+        from: order.restaurant.name,
+        items: order.items.map((i) => `${i.quantity} × ${i.name}`).join(", "),
+        total: rupees(order.total),
       }),
     );
   };
@@ -900,7 +947,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       for (const call of message.toolCalls) {
         // Nothing may change the cart between a preview or question and the user's answer.
         const outcome: ToolOutcome =
-          preview || replace
+          preview || replace || cancelling
             ? refuse(`Not run: the user is looking at the ${preview ? "preview" : "question"}.`)
             : await runModelCall(call);
         if (!outcome.ok && outcome.error.code === "CART_HAS_OTHER_RESTAURANT") {
@@ -925,6 +972,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       if (preview) return awaitYes(preview, false, message.text.trim() && (await truthful(message.text)));
       // The model's own words are left out: only code may describe what the user agrees to.
       if (replace) return askToReplace(replace.args, replace.details);
+      if (cancelling) return askToCancel(cancelling);
     }
   } catch (error) {
     if (!(error instanceof LlmError)) throw error;

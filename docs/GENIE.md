@@ -10,6 +10,7 @@ Genie turns chat messages into calls to Twiggy's MCP tools. It runs on the serve
 | Diet, allergies, budget, opening hours, delivery area   | The commerce services                   |
 | Whether the user agreed to an order                     | Code, from the user's own message       |
 | Whether the user agreed to replace the cart             | Code, from the user's own message       |
+| Whether the user agreed to cancel an order              | Code, from the user's own message       |
 | The confirmation id                                     | Code; the model never sees it           |
 | Items and total in a preview                            | Code, from the server's preview         |
 | Limits said in chat ("under 300", "allergic to soy")    | Code; they can only make rules stricter |
@@ -33,6 +34,16 @@ to replace the cart. The outcome is `awaiting_cart_replacement`.
 - The model does not know the arguments `replace_cart` and `expected_cart`; they are dropped if it sends them.
 - The model cannot empty the cart first to avoid the question. The last dish stays until a new one is in the cart or the
   turn ends, and it is removed only if the user's message asks for a removal or swap.
+
+## Cancelling an order
+
+When the user asks to cancel and the model calls `cancel_order`, code names the order with its restaurant, dishes and total
+and asks for a yes. The outcome is `awaiting_cancellation`.
+
+- Only a clear yes in the next message, within 10 minutes, cancels the order. Code then calls the tool, not the model.
+- "How do I cancel?" can lead to this question, but never to a cancelled order. "Don't cancel", "why did you cancel?" and
+  "cancel the naan from my cart" do not lead to it.
+- The server still refuses once the restaurant is cooking.
 
 ## When a search leads nowhere
 
