@@ -82,6 +82,11 @@ describe("search", () => {
     const result = await search(await t.newUser({ allergens: ["sesame"] }));
     expect(result.total).toBe(0);
     expect(result.blocked.reasons[0]).toContain("sesame");
+    expect(result.blocked.problems.map((p) => p.message)).toEqual(result.blocked.reasons);
+    for (const p of result.blocked.problems) {
+      expect(p.code).toBe("ALLERGEN_UNVERIFIABLE");
+      expect(p.message).toContain(p.dish);
+    }
   });
   it("can browse another city, without ETAs, and an ETA limit then matches nothing", async () => {
     const userId = await t.newUser({ city: "Pune" });

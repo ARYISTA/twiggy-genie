@@ -476,3 +476,12 @@ describe("false statements that the last evaluation did not catch", () => {
     expect(JSON.stringify(c.llm.requests.at(-1)!.messages)).toMatch(/7:\d\d\s?pm IST/i);
   });
 });
+
+it("says why a dish cannot be checked for an allergy, also when only the menu was read", async () => {
+  const menu = { calls: [{ name: "get_menu", arguments: { restaurant_id: "R001" } }] };
+  const c = await chat(t, [menu, { text: "Sorry, that is not possible." }], { allergens: ["sesame"] });
+  const { reply } = await c.say("a mysore masala dosa please");
+  expect(reply).toMatch(
+    /Restaurants do not report sesame, so Mysore Masala Dosa.* cannot be checked for it\./,
+  );
+});

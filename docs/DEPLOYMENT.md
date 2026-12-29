@@ -46,7 +46,7 @@ curl -s $URL/health/ready     # {"status":"ready"}
 TOKEN=$(curl -s $URL/api/eval/token \
   -d '{ "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 }' | jq -r .token)
 npx @modelcontextprotocol/inspector --cli $URL/mcp --transport http \
-  --header "Authorization: Bearer $TOKEN" --method tools/list   # eight tools
+  --header "Authorization: Bearer $TOKEN" --method tools/list   # nine tools
 ```
 
 Then open the page, choose **Try it**, and place one order.

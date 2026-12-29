@@ -61,8 +61,8 @@ export class Lookups {
   };
   /** The closest dishes to what the user asked for, when that is not available. */
   #alternatives: DishFacts[] = [];
-  /** Why dishes cannot be ordered, in the server's words, such as "Lemon Rice (Regular) contains peanut." */
-  readonly #refused = new Set<string>();
+  /** Why dishes cannot be ordered: the first reason for each plain name, in the server's words. */
+  readonly #refused = new Map<string, string>();
   /** Allergens of every dish that a lookup showed, also of dishes this user cannot order. */
   readonly listed = new Map<string, ListedAllergens>();
   readonly #text: string;
@@ -80,9 +80,7 @@ export class Lookups {
 
   /** What the server said about a dish that the user asked for by this name, or null. */
   whyNot(name: string): string | null {
-    const own = [...this.#refused].find(
-      (r) => plainName(r.split(/ (?:contains|does not|is not) /)[0]!) === name,
-    );
+    const own = this.#refused.get(name);
     if (own) return own.replace("the user's", "your");
     const found = this.reasons.find((r) => r.message.toLowerCase().includes(name));
     return found ? found.message.replaceAll("the user's", "your") : null;
@@ -145,8 +143,12 @@ export class Lookups {
   #list(dishes: readonly Dish[]) {
     for (const d of dishes) this.listed.set(d.id, { name: plainName(d.name), allergens: d.allergens });
   }
+  #refuse(dish: string, message: string) {
+    const name = plainName(dish);
+    if (!this.#refused.has(name)) this.#refused.set(name, message);
+  }
   learn(result: SearchResult) {
-    for (const reason of result.blocked.reasons) this.#refused.add(reason);
+    for (const p of result.blocked.problems) this.#refuse(p.dish, p.message);
     for (const r of result.restaurants) {
       this.#list(r.dishes);
       if (r.delivers_to_you) for (const d of r.dishes) this.#add(d, r);
@@ -164,7 +166,7 @@ export class Lookups {
     }
     for (const d of result.dishes) {
       if (d.can_order) this.#add(d, result.restaurant);
-      else for (const p of d.problems) this.#refused.add(p.message);
+      else for (const p of d.problems) this.#refuse(d.name, p.message);
     }
   }
   #addFar(r: Restaurant, dishes: readonly Dish[], home: string) {

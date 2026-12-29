@@ -112,7 +112,8 @@ export async function searchRestaurants(
   const rightName = (r: RestaurantRow, d: DishRow) =>
     matchesQuery(wanted.dish, `${d.name} ${r.cuisine}`) && matchesQuery(wanted.restaurant, r.name);
   const found = new Map<string, { row: RestaurantRow; dishes: Dish[] }>();
-  const reasons = new Set<string>();
+  /** By message, so that each is given once. */
+  const reasons = new Map<string, SearchResult["blocked"]["problems"][number]>();
   let blockedCount = 0;
   for (const { r, d } of rows) {
     if (!availabilityOf(r, ctx.serviceClock).acceptsOrders) continue;
@@ -130,7 +131,9 @@ export async function searchRestaurants(
     const problems = dishProblems(d, profile);
     if (problems.length) {
       blockedCount++;
-      for (const p of problems) if (reasons.size < MAX_REASONS) reasons.add(p.message);
+      for (const { code, message } of problems) {
+        if (reasons.size < MAX_REASONS) reasons.set(message, { code, message, dish: d.name });
+      }
       continue;
     }
     const entry = found.get(r.id) ?? { row: r, dishes: [] };
@@ -180,7 +183,7 @@ export async function searchRestaurants(
         .sort((a, b) => b.rating - a.rating || a.price - b.price || a.id.localeCompare(b.id))
         .slice(0, DISHES_PER_RESTAURANT),
     })),
-    blocked: { count: blockedCount, reasons: [...reasons] },
+    blocked: { count: blockedCount, reasons: [...reasons.keys()], problems: [...reasons.values()] },
     ...(understood && {
       understood: {
         ...understood,

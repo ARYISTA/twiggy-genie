@@ -137,6 +137,8 @@ const SEARCH_LIMIT = 5;
 const QUESTION_MINUTES = 10;
 /** Dishes whose allergens are remembered between messages. */
 const MAX_SEEN = 40;
+/** An order needs the user's own yes, and the account holds street addresses. */
+const NOT_FOR_MODEL = ["place_order", "get_account"];
 const LOOKUP_TOOLS = ["search_restaurants", "get_menu"];
 /** Arguments of `add_to_cart` that only code may set. The model is not told about them. */
 const CODE_ONLY = ["replace_cart", "expected_cart", "max_total"];
@@ -636,7 +638,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
     );
   }
 
-  const offered = tools.definitions.filter((t) => t.name !== "place_order").map(forModel);
+  const offered = tools.definitions.filter((t) => !NOT_FOR_MODEL.includes(t.name)).map(forModel);
   const recentlyAsked = [
     text,
     // "Yes" to Genie's question "Shall I cancel it?" counts when the request before it was to cancel.

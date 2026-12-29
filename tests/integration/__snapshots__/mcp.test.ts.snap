@@ -201,5 +201,23 @@ exports[`tool list > keeps the published input and output schemas stable 1`] = `
       "order_id",
     ],
   },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "input": [],
+    "name": "get_account",
+    "output": [
+      "diet",
+      "allergens",
+      "unverifiable_allergens",
+      "city",
+      "budget",
+      "addresses",
+      "recent_orders",
+    ],
+    "required": [],
+  },
 ]
 `;

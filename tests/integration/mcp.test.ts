@@ -2,6 +2,7 @@ import { Client as V1Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport as V1Transport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  accountSchema,
   cartSchema,
   menuResultSchema,
   orderSchema,
@@ -9,6 +10,7 @@ import {
   previewSchema,
   searchResultSchema,
 } from "@twiggy/contracts";
+import { authenticate, getProfile } from "../../packages/commerce/src/index.ts";
 import { createTestServer, type Era, type TestServer } from "./mcp-client.ts";
 
 let s: TestServer;
@@ -26,11 +28,12 @@ const TOOLS = [
   "place_order",
   "track_order",
   "cancel_order",
+  "get_account",
 ];
 
 describe("tool list", () => {
   it.each<Era>(["modern", "legacy"])(
-    "offers exactly the eight tools of the brief to a %s client",
+    "offers the eight tools of the brief and get_account to a %s client",
     async (era) => {
       const { tools } = await (await s.newClient({}, era)).client.listTools();
       expect(tools.map((t) => t.name)).toEqual(TOOLS);
@@ -47,6 +50,22 @@ describe("tool list", () => {
       );
     }
   });
+  it("is short, and still says what an argument may be", async () => {
+    const { tools } = await (await s.newClient()).client.listTools();
+    const text = JSON.stringify(tools);
+    expect(text.length).toBeLessThan(27_000);
+    expect(text).not.toContain(String(Number.MAX_SAFE_INTEGER));
+    const input = (name: string) => tools.find((t) => t.name === name)!.inputSchema.properties;
+    expect(input("add_to_cart")).toMatchObject({
+      dish_id: { pattern: "^D\\d{4}$" },
+      quantity: { type: "integer", minimum: 0, maximum: 50 },
+      expected_cart: { required: ["cart_id", "version"], additionalProperties: false },
+    });
+    expect(input("track_order")).toMatchObject({ order_id: { type: "string", format: "uuid" } });
+    // Fields may have the names of keywords.
+    const order = tools.find((t) => t.name === "track_order")!.outputSchema;
+    expect(order).toMatchObject({ properties: { items: { type: "array" } } });
+  });
   it("keeps the published input and output schemas stable", async () => {
     const { tools } = await (await s.newClient()).client.listTools();
     const summary = tools.map((t) => ({
@@ -60,29 +79,84 @@ describe("tool list", () => {
   });
 });
 
-it.each<Era>(["modern", "legacy"])("completes an order with all eight tools as a %s client", async (era) => {
-  const mcp = await s.newClient({ diet: "veg", allergens: ["peanut"], budget: 1500 }, era);
-  const found = searchResultSchema.parse(
-    await mcp.call("search_restaurants", { min_spice: 4, max_price: 300, max_eta_minutes: 30 }),
-  );
-  expect(found.total).toBeGreaterThan(0);
-  const menu = menuResultSchema.parse(await mcp.call("get_menu", { restaurant_id: "R001" }));
-  expect(menu.dishes).toHaveLength(25);
+it.each<Era>(["modern", "legacy"])(
+  "completes an order with the eight tools of the brief as a %s client",
+  async (era) => {
+    const mcp = await s.newClient({ diet: "veg", allergens: ["peanut"], budget: 1500 }, era);
+    const found = searchResultSchema.parse(
+      await mcp.call("search_restaurants", { min_spice: 4, max_price: 300, max_eta_minutes: 30 }),
+    );
+    expect(found.total).toBeGreaterThan(0);
+    const menu = menuResultSchema.parse(await mcp.call("get_menu", { restaurant_id: "R001" }));
+    expect(menu.dishes).toHaveLength(25);
 
+    await mcp.call("add_to_cart", { dish_id: "D0001" });
+    const two = cartSchema.parse(
+      await mcp.call("add_to_cart", { dish_id: "D0001", quantity: 2, mode: "set" }),
+    );
+    expect(cartSchema.parse(await mcp.call("view_cart"))).toEqual(two);
+    expect(two.total).toBe(686);
+
+    const preview = previewSchema.parse(await mcp.call("preview_order"));
+    const placed = placeOrderResultSchema.parse(
+      await mcp.call("place_order", { confirmation_id: preview.confirmation_id }),
+    );
+    if (placed.result !== "ORDER_PLACED") throw new Error("not placed");
+    const { order_id } = placed.order;
+    expect(orderSchema.parse(await mcp.call("track_order", { order_id })).status).toBe("PLACED");
+    expect((await mcp.call("track_order")).order_id).toBe(order_id);
+    expect(orderSchema.parse(await mcp.call("cancel_order", { order_id })).status).toBe("CANCELLED");
+  },
+);
+
+it("tells a client the addresses, limits and past orders of its own user", async () => {
+  const token = await s.newToken({ diet: "veg", allergens: ["peanut", "sesame"], budget: 900 });
+  const mcp = await s.connect(token);
+  const account = accountSchema.strict().parse(await mcp.call("get_account"));
+  expect(account).toMatchObject({
+    diet: "veg",
+    allergens: ["peanut", "sesame"],
+    unverifiable_allergens: ["sesame"],
+    budget: 900,
+    city: "Bengaluru",
+    addresses: [{ is_default: true }],
+    recent_orders: [],
+  });
+  expect(JSON.stringify(account)).not.toMatch(/email|"lat"|"lng"/);
+});
+
+it("lets a client order to another saved address and find the order again", async () => {
+  const token = await s.newToken();
+  const mcp = await s.connect(token);
+  const first = accountSchema.parse(await mcp.call("get_account")).addresses[0]!;
+  // A new address becomes the default, so the first one can only be used by its id.
+  const { addresses } = await getProfile(s.ctx, (await authenticate(s.ctx, token)).userId);
+  const { id: _, is_default: __, ...place } = addresses[0]!;
+  const added = await fetch(`${s.origin}/api/profile/addresses`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ ...place, label: "Work", line: "1 New Street" }),
+  });
+  expect(added.status).toBe(201);
+  const known = accountSchema.parse(await mcp.call("get_account")).addresses;
+  expect(known.map((a) => [a.label, a.is_default])).toEqual([
+    [first.label, false],
+    ["Work", true],
+  ]);
   await mcp.call("add_to_cart", { dish_id: "D0001" });
-  const two = cartSchema.parse(await mcp.call("add_to_cart", { dish_id: "D0001", quantity: 2, mode: "set" }));
-  expect(cartSchema.parse(await mcp.call("view_cart"))).toEqual(two);
-  expect(two.total).toBe(686);
-
-  const preview = previewSchema.parse(await mcp.call("preview_order"));
-  const placed = placeOrderResultSchema.parse(
-    await mcp.call("place_order", { confirmation_id: preview.confirmation_id }),
-  );
-  if (placed.result !== "ORDER_PLACED") throw new Error("not placed");
-  const { order_id } = placed.order;
-  expect(orderSchema.parse(await mcp.call("track_order", { order_id })).status).toBe("PLACED");
-  expect((await mcp.call("track_order")).order_id).toBe(order_id);
-  expect(orderSchema.parse(await mcp.call("cancel_order", { order_id })).status).toBe("CANCELLED");
+  const preview = previewSchema.parse(await mcp.call("preview_order", { address_id: first.id }));
+  expect(preview.address.line).toBe(first.line);
+  await mcp.call("place_order", { confirmation_id: preview.confirmation_id });
+  const { recent_orders } = accountSchema.parse(await mcp.call("get_account"));
+  expect(recent_orders).toMatchObject([
+    { status: "PLACED", total: 343, items: [{ name: "Mysore Masala Dosa", quantity: 1 }] },
+  ]);
+  const { order_id } = recent_orders[0]!;
+  expect((await mcp.call("track_order", { order_id })).order_id).toBe(order_id);
+  // Another user sees none of it.
+  const other = accountSchema.parse(await (await s.newClient()).call("get_account"));
+  expect(other.recent_orders).toEqual([]);
+  expect(other.addresses.map((a) => a.id)).not.toContain(first.id);
 });
 
 it("serves a client built on the older SDK v1", async () => {

@@ -110,7 +110,7 @@ describe("the landing page", () => {
     );
     const { tools } = await client.listTools();
     await client.close();
-    expect(shown).toHaveLength(8);
+    expect(shown).toHaveLength(9);
     expect(shown).toEqual(tools.map((t) => t.name));
 
     const text = await page.locator("#mcp").innerText();

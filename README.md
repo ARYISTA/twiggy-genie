@@ -10,7 +10,7 @@ visitors, so the first page can take about a minute.
 Three pieces share one set of server-side safety rules:
 
 1. **Twiggy Commerce API**: restaurants, menus, carts, orders and an order-status simulator.
-2. **Twiggy MCP server**: eight tools over Streamable HTTP, authenticated per user.
+2. **Twiggy MCP server**: nine tools over Streamable HTTP, authenticated per user.
 3. **Genie**: a web chat agent that uses the same MCP tools as external assistants.
 
 ## Status
@@ -116,7 +116,7 @@ npx @modelcontextprotocol/inspector --cli http://127.0.0.1:3000/mcp --transport 
   --header "Authorization: Bearer $TOKEN" --method tools/list
 ```
 
-Other clients, the eight tools and what has been tested are in [docs/MCP.md](docs/MCP.md).
+Other clients, the nine tools and what has been tested are in [docs/MCP.md](docs/MCP.md).
 
 ## Turn on Genie
 

@@ -2,6 +2,7 @@ import type { McpServer, ToolAnnotations, ToolCallback } from "@modelcontextprot
 import type { z } from "zod";
 import type { Commerce } from "@twiggy/commerce";
 import { toCommerceError } from "../../errors.ts";
+import { publish } from "./publish.ts";
 
 type Definition<Input extends z.ZodObject, Output extends z.ZodObject> = {
   name: string;
@@ -16,9 +17,12 @@ type Definition<Input extends z.ZodObject, Output extends z.ZodObject> = {
 
 const asText = (value: unknown) => [{ type: "text" as const, text: JSON.stringify(value) }];
 
-export const defineTool =
-  <Input extends z.ZodObject, Output extends z.ZodObject>(tool: Definition<Input, Output>) =>
-  (server: McpServer, ctx: Commerce, userId: string) => {
+export const defineTool = <Input extends z.ZodObject, Output extends z.ZodObject>(
+  tool: Definition<Input, Output>,
+) => {
+  const published = [publish(tool.input), publish(tool.output)] as const;
+  return (server: McpServer, ctx: Commerce, userId: string) => {
+    const [inputSchema, outputSchema] = published;
     const call = async (input: z.output<Input>) => {
       try {
         const result = await tool.run(ctx, userId, input);
@@ -37,11 +41,12 @@ export const defineTool =
       {
         title: tool.title,
         description: tool.description,
-        inputSchema: tool.input,
-        outputSchema: tool.output,
+        inputSchema,
+        outputSchema,
         annotations: { openWorldHint: false, ...tool.annotations },
       },
       // The SDK's callback type cannot be resolved for a generic schema. `Definition` already checks each tool's types.
       call as unknown as ToolCallback<Input, Output>,
     );
   };
+};
