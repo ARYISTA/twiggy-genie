@@ -182,6 +182,44 @@ it("records each call without any text, and counts for each provider", async () 
   ]);
 });
 
+describe("an answer without any use", () => {
+  /** Says something and is then stopped by the provider's own filter. */
+  const blocked: LlmProvider = {
+    ...fakeProvider([], "nvidia"),
+    async *stream(r) {
+      for await (const e of fakeProvider([{ text: "Half an ans" }], "nvidia").stream(r))
+        yield e.type === "finish" ? { ...e, stop: "blocked" } : e;
+    },
+  };
+  it.each([[{ text: "" }], [{ text: " \n" }]])("goes to the other provider after %j", async (empty) => {
+    const { router, records, circuit } = pair([empty, empty, empty], [OK, OK, OK]);
+    for (let i = 0; i < 3; i++) expect((await ask(router)).by).toBe("gemini");
+    expect(records.slice(0, 2)).toMatchObject([
+      { provider: "nvidia", ok: false, error: "bad_response" },
+      { provider: "gemini", ok: true, fallback_from: "nvidia", fallback_reason: "bad_response" },
+    ]);
+    expect(router.health()[0]).toMatchObject({ calls: 0, failures: 3 });
+    // The provider works, so it is asked again for the next message.
+    expect(circuit()).toBe("closed");
+  });
+  it("goes to the other provider after a blocked one, and drops its text", async () => {
+    const { events, by } = await ask(withFallback([blocked, fakeProvider([OK], "gemini")]));
+    expect(by).toBe("gemini");
+    expect(events.map((e) => e.type)).toEqual(["text", "text", "text", "restart", "text", "finish"]);
+  });
+  it("fails when nobody has a better one", async () => {
+    await expect(ask(pair([{ text: "" }], [{ text: "" }]).router)).rejects.toMatchObject({
+      provider: "gemini",
+      kind: "bad_response",
+    });
+  });
+  it("accepts a tool call without text", async () => {
+    const { router, gemini } = pair([{ calls: [{ name: "view_cart" }] }], []);
+    expect((await ask(router)).by).toBe("nvidia");
+    expect(gemini.requests).toHaveLength(0);
+  });
+});
+
 describe("waiting", () => {
   it("doubles, with a random part", () => {
     expect([0, 1, 2].map((n) => backoff(n, 0))).toEqual([500, 1000, 2000]);

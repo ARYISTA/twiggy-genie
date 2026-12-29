@@ -175,12 +175,19 @@ describe("refusals", () => {
   });
   it("hides internal errors", async () => {
     const broken = createApp(
-      { ...t.ctx, db: { execute: () => Promise.reject(new Error("secret host")) } as never },
+      {
+        ...t.ctx,
+        db: {
+          select: () => {
+            throw new Error("secret host");
+          },
+        } as never,
+      },
       { clientKey: () => "", allowedHosts: [] },
     );
     const log = console.error;
     console.error = () => undefined;
-    const response = await broken.request("/health");
+    const response = await broken.request("/api/cart", { headers: { Authorization: "Bearer x" } });
     console.error = log;
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain("secret host");

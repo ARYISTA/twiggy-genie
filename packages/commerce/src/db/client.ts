@@ -1,12 +1,13 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool, type PoolClient, type PoolConfig } from "pg";
+import { SetupError } from "../errors.ts";
 import * as schema from "./schema.ts";
 
 export type Database = NodePgDatabase<typeof schema>;
 
 export function requireDatabaseUrl(): string {
   const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set. Copy .env.example to .env first.");
+  if (!url) throw new SetupError("DATABASE_URL is not set. Copy .env.example to .env first.");
   return url;
 }
 
@@ -15,7 +16,7 @@ const TRANSIENT = new Set([
   ...["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EPIPE", "EAI_AGAIN", "ENOTFOUND"],
   ...["57P01", "57P02", "57P03", "53300", "08000", "08001", "08006"],
 ]);
-const isTransient = (error: unknown): boolean => {
+export const isTransient = (error: unknown): boolean => {
   const { code, message = "", errors } = error as { code?: string; message?: string; errors?: unknown[] };
   // Node reports a host with several addresses as one error that holds the others.
   return (

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SetupError } from "@twiggy/commerce";
 import { DEFAULT_LIMITS, llmConfigSchema } from "@twiggy/genie";
 import { voiceConfigSchema } from "./voice/elevenlabs.ts";
 
@@ -47,6 +48,6 @@ export function readConfig(env: Record<string, string | undefined>) {
   // Hosting dashboards store a cleared field as empty text.
   const given = Object.fromEntries(Object.entries(env).filter(([, value]) => value?.trim()));
   const result = schema.safeParse(given);
-  if (!result.success) throw new Error(`Invalid configuration:\n${z.prettifyError(result.error)}`);
+  if (!result.success) throw new SetupError(`Invalid configuration:\n${z.prettifyError(result.error)}`);
   return result.data;
 }

@@ -11,7 +11,7 @@ const FORGET_AFTER_MS = 15_000;
 /**
  * `/live` says that the process answers and never uses the database, so a platform can ask often without keeping a
  * sleeping database awake. `/genie` says how the model providers and the catalogue cache are doing. `/ready` says that
- * orders can be taken: the database answers and the catalogue is loaded.
+ * orders can be taken: the database answers and the catalogue is loaded. The bare path checks the same, and says `ok`.
  */
 export function healthRoutes(
   { db }: Pick<Commerce, "db">,
@@ -60,14 +60,22 @@ export function healthRoutes(
       catalogue_cache: catalogueCacheStats(db),
     });
   });
-  app.get("/ready", async (c) => {
+  const inTime = async () => {
     let timer: NodeJS.Timeout | undefined;
     const tooSlow = new Promise<Readiness>((resolve) => {
       timer = setTimeout(resolve, answerWithinMs, { status: "starting", waiting_for: "database" });
     });
     const result = await Promise.race([current(), tooSlow]);
     clearTimeout(timer);
+    return result;
+  };
+  app.get("/ready", async (c) => {
+    const result = await inTime();
     return c.json(result, result.status === "ready" ? 200 : 503);
+  });
+  app.get("/", async (c) => {
+    const result = await inTime();
+    return result.status === "ready" ? c.json({ status: "ok" }) : c.json(result, 503);
   });
   return app;
 }

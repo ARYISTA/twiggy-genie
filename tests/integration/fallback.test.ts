@@ -109,14 +109,22 @@ async function genie(nvidiaSteps: Step[], geminiSteps: Step[], { retries = 0, re
   const records: CallRecord[] = [];
   const router = withFallback(
     [
-      withLimits(nvidiaProvider({ apiKey: "nv-secret", baseUrl: nvidia.url, timeoutMs: 300 }), limits),
-      withLimits(geminiProvider({ apiKey: "ge-secret", baseUrl: gemini.url, timeoutMs: 300 }), limits),
+      withLimits(
+        nvidiaProvider({ apiKey: "nv-secret", baseUrl: nvidia.url, timeoutMs: ANSWER_WITHIN_MS }),
+        limits,
+      ),
+      withLimits(
+        geminiProvider({ apiKey: "ge-secret", baseUrl: gemini.url, timeoutMs: ANSWER_WITHIN_MS }),
+        limits,
+      ),
     ],
     { breaker: { failures: 2, recoveryMs }, record: (r) => records.push(r) },
   );
   const c = await chat(t, router);
   return { c, nvidia, gemini, router, records };
 }
+/** Long enough for a busy computer, because a late answer counts as a timeout. */
+const ANSWER_WITHIN_MS = 1500;
 const HELLO = { text: "Hello from the model." };
 const add = (dish_id: string, quantity = 1, mode = "add"): Call => [
   "add_to_cart",
@@ -159,6 +167,15 @@ it.each([
   ]);
   expect(Boolean(records[0]!.permanent)).toBe(reason === "auth");
   expect((await c.history()).turns).toMatchObject([{ user: "hello there", reply: "Hello from the model." }]);
+});
+
+it("an empty answer: Gemini answers the same message", async () => {
+  const { c, records } = await genie([{ text: "" }], [HELLO]);
+  expect(await c.say("hello there")).toMatchObject({ outcome: "replied", reply: HELLO.text });
+  expect(records).toMatchObject([
+    { provider: "nvidia", ok: false, error: "bad_response" },
+    { provider: "gemini", ok: true, fallback_reason: "bad_response" },
+  ]);
 });
 
 it("5. both unavailable: keeps the message and says that nothing was ordered", async () => {

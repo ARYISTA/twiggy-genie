@@ -36,6 +36,13 @@ it("is ready with a database and a catalogue", async () => {
   expect(response.headers.get("cache-control")).toBe("no-store");
 });
 
+it("says ok on the bare path only when it is ready", async () => {
+  const ok = await appWith(t.ctx.db).request("/health");
+  expect([ok.status, await ok.json()]).toEqual([200, { status: "ok" }]);
+  const down = await appWith(database(refused).db).request("/health");
+  expect([down.status, await down.json()]).toEqual([503, { status: "starting", waiting_for: "database" }]);
+});
+
 it("is live but not ready without a database, and gives no details away", async () => {
   const { db, queries } = database(refused);
   const app = appWith(db);
@@ -64,6 +71,7 @@ it("is not ready before the migrations and the catalogue", async () => {
     expect(await body()).toEqual({ status: "starting", waiting_for: "catalogue" });
     await empty.db.execute(sql`drop table restaurants cascade`);
     expect(await body()).toEqual({ status: "starting", waiting_for: "catalogue" });
+    expect((await appWith(empty.db).request("/health")).status).toBe(503);
   } finally {
     await empty.drop();
   }

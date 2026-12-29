@@ -10,13 +10,14 @@ import {
   restaurantRecordSchema,
 } from "@twiggy/contracts";
 import { z } from "zod";
+import { SetupError } from "../errors.ts";
 import manifest from "./dataset-manifest.json" with { type: "json" };
 
 export { manifest };
 
 export type Dataset = { restaurants: RestaurantRecord[]; dishes: DishRecord[]; intents: IntentRecord[] };
 
-export class DatasetError extends Error {
+export class DatasetError extends SetupError {
   override name = "DatasetError";
 }
 
@@ -58,7 +59,12 @@ export function assertConsistent({ restaurants, dishes, intents }: Dataset) {
 /** Reads the untouched competition files and refuses anything that is not exactly the published version. */
 export async function loadDataset(dir: string): Promise<Dataset> {
   const read = async <T>(file: keyof typeof manifest.files, schema: z.ZodType<T>): Promise<T[]> => {
-    const data = await readFile(path.join(dir, file));
+    const data = await readFile(path.join(dir, file)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      throw new DatasetError(
+        `${file} is missing in ${path.resolve(dir)}. Run "npm run data:fetch", or correct DATASET_DIR.`,
+      );
+    });
     assertChecksum(file, data);
     return z.array(schema).parse(JSON.parse(data.toString("utf8")));
   };

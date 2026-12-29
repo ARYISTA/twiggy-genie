@@ -8,7 +8,7 @@ Every route except `/health` and those below it, `/api/options`, sign-up, login 
 
 | Method and path                 | Input                                                                                                                                                                       | Success                                                                                                                                                       |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`                   |                                                                                                                                                                             | 200 if the database answers                                                                                                                                   |
+| `GET /health`                   |                                                                                                                                                                             | 200 `ok`, or the same 503 as `/health/ready`                                                                                                                  |
 | `GET /health/live`              |                                                                                                                                                                             | 200 if the process answers; never uses the database                                                                                                           |
 | `GET /health/ready`             |                                                                                                                                                                             | 200 `ready`, or 503 `starting` with `waiting_for`: `database` or `catalogue`                                                                                  |
 | `GET /health/genie`             |                                                                                                                                                                             | 200, the provider in use, circuit state, errors, tokens and time of each provider, and cache hits; counted in memory since the start; never uses the database |
@@ -63,6 +63,12 @@ The same server sends the web app at `/`.
 | 422    | `CART_EMPTY`, `RESTAURANT_CLOSED`, `OUT_OF_DELIVERY_AREA`, `DIET_BLOCKED`, `ALLERGEN_BLOCKED`, `ALLERGEN_UNVERIFIABLE`, `OVER_BUDGET`, `QUANTITY_LIMIT`, `ADDRESS_REQUIRED`, `ADDRESS_OUTSIDE_CITY`, `CONFIRMATION_INVALID` |
 | 429    | `RATE_LIMITED`                                                                                                                                                                                                              |
 | 503    | `GENIE_UNAVAILABLE`: no model is configured                                                                                                                                                                                 |
+
+## Request log
+
+The server writes one JSON line for every request, when its answer begins:
+`{"event":"request","method":"GET","path":"/api/cart","status":200,"ms":12}`. The line holds no query, body, header or
+address. Successful `/health/live` checks are left out.
 
 ## A complete order
 

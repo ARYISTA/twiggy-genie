@@ -1,5 +1,5 @@
 import { type BreakerSettings, type BreakerState, createBreaker } from "./breaker.ts";
-import { type CallReport, LlmError, type LlmErrorKind, type LlmProvider } from "./types.ts";
+import { type CallReport, isUnusable, LlmError, type LlmErrorKind, type LlmProvider } from "./types.ts";
 
 /** One model call, or one try of it. It never holds text, tool arguments, user ids or a provider's own error message. */
 export type CallRecord = {
@@ -160,6 +160,9 @@ export function withFallback(
           for await (const event of route.provider.stream(request)) {
             started = true;
             if (event.type === "finish") {
+              if (isUnusable(event)) {
+                throw new LlmError(name, "bad_response", `The model gave no usable answer (${event.stop}).`);
+              }
               settled = true;
               answered(
                 route,
