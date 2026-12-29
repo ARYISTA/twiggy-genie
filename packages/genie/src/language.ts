@@ -340,6 +340,15 @@ const SWAP =
   /\b(swap|replace|exchange|switch|instead|rather than|badal|badlo|ki jagah|ke badle)\b|\bchange\b.*\b(to|for|with|into)\b/;
 export const wantsToSwap = (text: string): boolean => SWAP.test(words(text));
 
+const ONLY_QUANTITY = new RegExp(
+  "^(?:(?:yes|ok|okay|haan|but|and|please|pls|can you|could you) )*(?:" +
+    "(?:make|change|set) (?:it|that|this|them)(?: to)? (?:\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)" +
+    "|(?:(?:isko|ise|isse|usko|use|iske|yeh|ye) )?(?:\\d{1,2}|do|teen|char|chaar|paanch|panch) (?:kar do|kardo|kar dena|kar dijiye|karo)" +
+    ")(?: (?:please|pls|now|ji|instead))*$",
+);
+/** "Make it two" and nothing else: a new quantity, without the dish it is for. */
+export const onlyChangesQuantity = (text: string): boolean => ONLY_QUANTITY.test(wordsOf(text).join(" "));
+
 const NUMBER = /\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen|char|paanch)\b/;
 /** Whether the message states a quantity. Dish ids do not count, because words keep "d0007" whole. */
 export const statesQuantity = (text: string): boolean => NUMBER.test(words(text));

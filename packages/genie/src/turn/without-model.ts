@@ -6,9 +6,11 @@ import {
   agreesToReplace,
   isConsent,
   isVague,
+  onlyChangesQuantity,
   wantsToCancel,
   wantsToClearCart,
 } from "../language.ts";
+import { readable } from "../roman.js";
 import { LINES, sayCancelled, sayPlaced } from "../replies.ts";
 import type { ToolOutcome } from "../tools.ts";
 import type { TurnContext } from "./context.ts";
@@ -118,6 +120,19 @@ async function emptyCart({ c, log, checks, end }: Parts): Promise<TurnResult> {
   return finish("replied", now === "Your cart is empty." ? now : `I could not clear your cart. ${now}`);
 }
 
+/**
+ * "Make it two" when no dish can be meant: the chat has had no request for food yet, and the cart is empty. The user may
+ * have filled the cart on the page, so it is read, but not shown as a step of Genie's.
+ */
+async function meansNoDish({ turn, text, offeredBefore, askedToReplace }: TurnContext): Promise<boolean> {
+  if (!onlyChangesQuantity(text) || askedToReplace || turn.summary) return false;
+  if (offeredBefore?.length || turn.state.seen?.length) return false;
+  const earlier = turn.history.filter((m) => m.role === "user").map((m) => readable(m.text));
+  if (!earlier.every((said) => isVague(said) || onlyChangesQuantity(said))) return false;
+  const cart = await turn.tools.call("view_cart", {});
+  return cart.ok && !cart.result.items.length;
+}
+
 /** Answers the message, or returns null when the model has to. The order of these questions matters. */
 export async function answerWithoutModel(parts: Parts): Promise<TurnResult | null> {
   const { turn, text, lang, pending, replacement, cancellation, offeredBefore } = parts.c;
@@ -138,5 +153,6 @@ export async function answerWithoutModel(parts: Parts): Promise<TurnResult | nul
   if (parts.c.picking && offeredBefore && !offeredBefore.length && !pending && !parts.c.askedToReplace) {
     return finish("replied", "I have not suggested a dish yet. Which dish, cuisine or price would you like?");
   }
+  if (await meansNoDish(parts.c)) return finish("replied", LINES.whichDish[lang]);
   return null;
 }
