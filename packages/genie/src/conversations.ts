@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { GenieEvent, TraceEntry } from "@twiggy/contracts";
 import { clearCart, type Commerce, CommerceError, dishNames, getProfile, schema } from "@twiggy/commerce";
 import { type AgentLimits, DEFAULT_LIMITS, runTurn, type TurnResult } from "./agent.ts";
@@ -12,6 +12,7 @@ export type Genie = { ctx: Commerce; provider: LlmProvider; mcp: McpFetch; limit
 
 const TURNS_SENT = 8;
 const TURNS_WITH_RESULTS = 3;
+const TURNS_SUMMED_UP = 10;
 
 export async function createConversation(ctx: Commerce, userId: string): Promise<string> {
   const [row] = await ctx.db
@@ -28,12 +29,28 @@ export async function createConversation(ctx: Commerce, userId: string): Promise
 const owned = (userId: string, id: string) => and(eq(conversations.id, id), eq(conversations.userId, userId));
 const notFound = () => new CommerceError("NOT_FOUND", "You have no conversation with this id.");
 
-const turnsOf = (db: Pick<Commerce["db"], "select">, id: string) =>
+/** Every turn as the page shows it, without the messages for the model. */
+const shownTurns = (db: Pick<Commerce["db"], "select">, id: string) =>
   db
-    .select()
+    .select({
+      user: conversationTurns.userText,
+      reply: conversationTurns.reply,
+      trace: conversationTurns.trace,
+    })
     .from(conversationTurns)
     .where(eq(conversationTurns.conversationId, id))
     .orderBy(asc(conversationTurns.position));
+
+/** The newest turns, oldest first: as many as `historyFor` and `summaryFor` use. */
+export async function recentTurns(db: Pick<Commerce["db"], "select">, id: string) {
+  const newest = await db
+    .select()
+    .from(conversationTurns)
+    .where(eq(conversationTurns.conversationId, id))
+    .orderBy(desc(conversationTurns.position))
+    .limit(TURNS_SENT + TURNS_SUMMED_UP);
+  return newest.reverse();
+}
 
 export async function getConversation(ctx: Commerce, userId: string, id: string) {
   // One snapshot, so that an answer stored in between is not missing or shown as pending too.
@@ -41,7 +58,7 @@ export async function getConversation(ctx: Commerce, userId: string, id: string)
     async (tx) => {
       const [found] = await tx.select().from(conversations).where(owned(userId, id));
       if (!found) throw notFound();
-      return [found, await turnsOf(tx, id)] as const;
+      return [found, await shownTurns(tx, id)] as const;
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -54,7 +71,7 @@ export async function getConversation(ctx: Commerce, userId: string, id: string)
     pending_message: answering
       ? { text: answering.text, interrupted: !row.busyUntil || row.busyUntil <= ctx.now() }
       : null,
-    turns: turns.map((t) => ({ user: t.userText, reply: t.reply, trace: t.trace as TraceEntry[] })),
+    turns: turns.map((t) => ({ ...t, trace: t.trace as TraceEntry[] })),
   };
 }
 
@@ -73,7 +90,6 @@ export function historyFor(turns: readonly { userText: string; messages: unknown
   });
 }
 
-const TURNS_SUMMED_UP = 10;
 const WORDS_KEPT = 100;
 /**
  * The turns that are too old to be sent, in one line each: what the user wrote and what was done. Written by code, so it
@@ -160,7 +176,7 @@ export async function sendMessage(
     const started = performance.now();
     try {
       const [turns, profile, names, tools] = await Promise.all([
-        turnsOf(ctx.db, conversationId),
+        recentTurns(ctx.db, conversationId),
         getProfile(ctx, userId),
         dishNames(ctx),
         openTools(genie.mcp, token),
@@ -198,7 +214,8 @@ export async function sendMessage(
         }
         await tx.insert(conversationTurns).values({
           conversationId,
-          position: turns.length,
+          // Not the number of turns, because old ones may have been removed.
+          position: (turns.at(-1)?.position ?? -1) + 1,
           userText: text,
           reply: result.reply,
           messages: result.messages,

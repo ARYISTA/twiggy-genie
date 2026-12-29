@@ -18,7 +18,7 @@ import {
   type User,
   withUserLock,
 } from "../context.ts";
-import { accessTokens, addresses, users } from "../db/schema.ts";
+import { accessTokens, addresses, orders, quotes, users } from "../db/schema.ts";
 import { distanceKm } from "../delivery/eta.ts";
 import { cityReference, type SavedAddress } from "../delivery/location.ts";
 import { CommerceError } from "../errors.ts";
@@ -114,6 +114,17 @@ export async function logOut(ctx: Commerce, token: string): Promise<void> {
     .set({ revokedAt: ctx.now() })
     .where(and(eq(accessTokens.tokenHash, hashToken(token)), isNull(accessTokens.revokedAt)));
 }
+
+/**
+ * Removes a user and everything that belongs to them. Orders and quotes go first, because the database does not let a
+ * quote's cart or address, or an order's quote, be deleted before it. All else goes with the user.
+ */
+export const deleteUser = (ctx: Commerce, userId: string): Promise<void> =>
+  withUserLock(ctx, userId, async (tx) => {
+    await tx.delete(orders).where(eq(orders.userId, userId));
+    await tx.delete(quotes).where(eq(quotes.userId, userId));
+    await tx.delete(users).where(eq(users.id, userId));
+  });
 
 const toAddress = (a: SavedAddress): Address => ({
   id: a.id,

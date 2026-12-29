@@ -1,4 +1,7 @@
+import { and, asc, eq, lt } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { schema } from "../../packages/commerce/src/index.ts";
+import { historyFor, recentTurns, summaryFor } from "../../packages/genie/src/conversations.ts";
 import { LlmError, type LlmRequest } from "../../packages/genie/src/index.ts";
 import { createApp } from "../../apps/server/src/app.ts";
 import { createTestCommerce, type TestCommerce } from "./commerce.ts";
@@ -65,6 +68,41 @@ it("orders over several turns: search, preview, make it two, swap, yes, track, c
   expect(await c.orders()).toMatchObject([{ status: "PLACED" }]);
   expect(await c.say("yes")).toMatchObject({ tools: ["cancel_order"], usage: { model_calls: 0 } });
   expect(await c.orders()).toMatchObject([{ status: "CANCELLED" }]);
+});
+
+it("reads only the newest turns of a long chat, and goes on after old ones are removed", async () => {
+  const { conversationTurns: table } = schema;
+  const c = await chat(t, [{ text: "Hello again." }, { text: "And again." }]);
+  const inChat = eq(table.conversationId, c.conversation_id);
+  await t.ctx.db.insert(table).values(
+    Array.from({ length: 30 }, (_, position) => ({
+      conversationId: c.conversation_id,
+      position,
+      userText: `message ${position}`,
+      reply: "ok",
+      messages: [
+        { role: "user", text: `message ${position}` },
+        { role: "assistant", text: "ok", toolCalls: [] },
+      ],
+      trace: [],
+    })),
+  );
+  const all = await t.ctx.db.select().from(table).where(inChat).orderBy(asc(table.position));
+  const recent = await recentTurns(t.ctx.db, c.conversation_id);
+  expect(recent.map((x) => x.position)).toEqual(Array.from({ length: 18 }, (_, i) => i + 12));
+  // The model is sent the same as when every turn was read.
+  expect(historyFor(recent)).toEqual(historyFor(all));
+  expect(summaryFor(recent)).toBe(summaryFor(all));
+
+  await c.say("hi");
+  expect((await c.history()).turns).toHaveLength(31);
+  await t.ctx.db.delete(table).where(and(inChat, lt(table.position, 25)));
+  await c.say("hi again");
+  expect((await c.history()).turns.map((x) => x.user)).toEqual([
+    ...[25, 26, 27, 28, 29].map((n) => `message ${n}`),
+    "hi",
+    "hi again",
+  ]);
 });
 
 it("keeps the conversation and a waiting preview across a restart", async () => {
