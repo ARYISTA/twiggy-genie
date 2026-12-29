@@ -1,9 +1,32 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { type ErrorCode, errorResponseSchema } from "@twiggy/contracts";
+import {
+  type Account,
+  type Cart,
+  type ErrorCode,
+  errorResponseSchema,
+  type MenuResult,
+  type Order,
+  type PlaceOrderResult,
+  type Preview,
+  type SearchResult,
+} from "@twiggy/contracts";
 import type { ToolDefinition } from "./llm/types.ts";
 
-export type ToolOutcome =
-  | { ok: true; result: Record<string, unknown>; ms: number }
+/** What each tool of the MCP server returns. */
+export type ToolResults = {
+  search_restaurants: SearchResult;
+  get_menu: MenuResult;
+  add_to_cart: Cart;
+  view_cart: Cart;
+  preview_order: Preview;
+  place_order: PlaceOrderResult;
+  track_order: Order;
+  cancel_order: Order;
+  get_account: Account;
+};
+export type ToolName = keyof ToolResults;
+export type ToolOutcome<Result = Record<string, unknown>> =
+  | { ok: true; result: Result; ms: number }
   | {
       ok: false;
       /** `UNKNOWN` means the call failed in transit, so it may or may not have taken effect. */
@@ -12,7 +35,7 @@ export type ToolOutcome =
     };
 export type ToolSession = {
   definitions: ToolDefinition[];
-  call(name: string, args: Record<string, unknown>): Promise<ToolOutcome>;
+  call<N extends ToolName>(name: N, args: Record<string, unknown>): Promise<ToolOutcome<ToolResults[N]>>;
   close(): Promise<void>;
 };
 /** Handles one HTTP request to the MCP endpoint. */
@@ -39,13 +62,14 @@ export async function openTools(mcp: McpFetch, token: string): Promise<ToolSessi
       const { $schema: _, ...inputSchema } = t.inputSchema as Record<string, unknown>;
       return { name: t.name, description: t.description ?? "", inputSchema };
     }),
-    async call(name, args) {
+    async call<N extends ToolName>(name: N, args: Record<string, unknown>) {
       const started = performance.now();
       const ms = () => Math.round(performance.now() - started);
       try {
         const result = await client.callTool({ name, arguments: args }, { timeout: TOOL_TIMEOUT_MS });
         if (!result.isError) {
-          return { ok: true, result: (result.structuredContent ?? {}) as Record<string, unknown>, ms: ms() };
+          // The server has checked it against the output schema of this tool.
+          return { ok: true, result: (result.structuredContent ?? {}) as ToolResults[N], ms: ms() };
         }
         const [first] = result.content;
         const text = first?.type === "text" ? first.text : "The tool failed.";
