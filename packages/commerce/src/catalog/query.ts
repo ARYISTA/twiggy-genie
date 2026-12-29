@@ -97,6 +97,18 @@ export function splitRestaurant(
   };
 }
 
+const VEG = /^(?:veg|veggie)$/i;
+/**
+ * "Veg" is part of some names, such as "Veg Dum Biryani". When no dish has all of these words in its own name, it is the
+ * wish for a vegetarian dish: "veg dosa". Returns the words without it then, or null when "veg" belongs to the name.
+ */
+export function withoutVeg(dish: string, isDishName: (dish: string) => boolean): string | null {
+  const said = dish.split(" ");
+  const left = said.filter((w) => !VEG.test(w));
+  if (left.length === said.length || (left.length && isDishName(dish))) return null;
+  return left.join(" ");
+}
+
 const highest = (...values: (number | undefined)[]) => {
   const given = values.filter((v) => v !== undefined);
   return given.length ? Math.max(...given) : undefined;
@@ -117,7 +129,7 @@ export function readQuery<T extends Omit<SearchInput, "limit">>(
   const cuisineLeft = Object.keys(cuisine.filters).length ? nameWords(cuisine.rest).join(" ") : input.cuisine;
 
   let names = nameWords(query.rest);
-  const onlyVeg = names.length === 1 && names[0]!.toLowerCase() === "veg";
+  const onlyVeg = names.length === 1 && VEG.test(names[0]!);
   if (onlyVeg) names = [];
   const allergens = [
     ...new Set([...(query.filters.exclude_allergens ?? []), ...(cuisine.filters.exclude_allergens ?? [])]),
