@@ -7,6 +7,7 @@ import type { AgentLimits, LlmProvider, RoutedProvider } from "@twiggy/genie";
 import { type ApiEnv, requireUser } from "./api/middleware/auth.ts";
 import { handleError } from "./api/middleware/errors.ts";
 import { rateLimit } from "./api/middleware/rate-limit.ts";
+import { requestLog, type RequestRecord } from "./api/middleware/request-log.ts";
 import { authRoutes } from "./api/routes/auth.ts";
 import { cartRoutes } from "./api/routes/cart.ts";
 import { evalRoutes } from "./api/routes/eval.ts";
@@ -39,15 +40,18 @@ type Options = {
   genieLimits?: AgentLimits;
   /** Speech from an outside service. Without one, the browser's own speech is used. */
   voice?: VoiceService | null;
+  /** Receives one record for each request. */
+  log?: (request: RequestRecord) => void;
 };
 
 export function createApp(
   ctx: Commerce,
-  { clientKey, allowedHosts, llm, genieLimits, voice = null }: Options,
+  { clientKey, allowedHosts, llm, genieLimits, voice = null, log }: Options,
 ) {
   const app = new Hono();
   app.onError(handleError);
   app.notFound((c) => handleError(new CommerceError("NOT_FOUND", "There is nothing at this address."), c));
+  if (log) app.use(requestLog(log));
   app.use(secureHeaders());
   const atMost = (maxSize: number) =>
     bodyLimit({
@@ -57,11 +61,6 @@ export function createApp(
   const small = atMost(MAX_BODY_BYTES);
   const audio = atMost(MAX_AUDIO_BYTES);
   app.use((c, next) => (c.req.path === "/api/voice/transcribe" ? audio : small)(c, next));
-
-  app.get("/health", async (c) => {
-    await ctx.db.execute("select 1");
-    return c.json({ status: "ok" });
-  });
 
   app.route("/health", healthRoutes(ctx, undefined, llm && "health" in llm ? () => llm.health() : undefined));
 

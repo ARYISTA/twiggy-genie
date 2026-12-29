@@ -185,12 +185,15 @@ Nobody has to switch. Without `LLM_FALLBACK_PROVIDER`, Genie never uses another 
 - **Nothing is done twice.** The other provider gets the same conversation with the results of all tools that already ran.
   If it still tries to add a dish that is already in the cart from this message, code refuses. `place_order` is never
   offered to any model, so consent works the same with both.
+- **An empty or blocked answer is a failure too.** It has no text and no tool call, or the provider's filter stopped it. The
+  other provider is asked, and the log says `bad_response`. It does not count for the circuit breaker.
 - **No mixed answers.** Half an answer is thrown away. Text is only sent after it is complete and checked.
 - **Both fail.** Genie says so, shows the cart if this message changed it, and "Edit this message" brings the text back.
   Nothing is sent again by itself.
 
 Every model request writes one JSON line to the log: provider, time, repeats, tokens, circuit, kind of error and why another
-provider was used. It holds no message, address or key. `GET /health/genie` shows the totals.
+provider was used. It holds no message, address or key. Every web request writes [a line of its own](API.md#request-log).
+`GET /health/genie` shows the totals.
 
 ## What a model request holds
 

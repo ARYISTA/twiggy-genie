@@ -54,6 +54,10 @@ export type LlmEvent =
       report: CallReport;
     };
 
+/** Nothing to show and nothing to run: the answer is empty, or the provider's own filter stopped it. */
+export const isUnusable = ({ message, stop }: Extract<LlmEvent, { type: "finish" }>) =>
+  stop === "blocked" || (!message.toolCalls.length && !message.text.trim());
+
 /**
  * One model at one provider. A provider only returns requests to call tools. It never runs them, so repeating a call or
  * moving it to another provider cannot repeat an action.

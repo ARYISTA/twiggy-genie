@@ -61,9 +61,10 @@ import {
 import { Lookups, plainName, SPICY } from "./lookups.ts";
 import { isRequested, requestedDishes } from "./requested.ts";
 import {
-  type AssistantMessage,
   type CallReport,
+  isUnusable,
   LlmError,
+  type LlmEvent,
   type LlmProvider,
   type LlmRequest,
   type Message,
@@ -913,7 +914,8 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
       if (before && before !== answer.report.provider) addedBeforeSwitch = new Set(added);
       calls.push(answer.report);
       const { message, stop } = answer;
-      if (stop === "blocked" || (!message.toolCalls.length && !message.text.trim())) {
+      // The router has asked the other provider by then. This holds for a provider without a router.
+      if (isUnusable(answer)) {
         throw new LlmError(
           answer.report.provider,
           "bad_response",
@@ -989,7 +991,7 @@ export async function runTurn(turn: Turn): Promise<TurnResult> {
 async function askModel(
   provider: LlmProvider,
   request: Parameters<LlmProvider["stream"]>[0],
-): Promise<{ message: AssistantMessage; stop: string; report: CallReport }> {
+): Promise<Extract<LlmEvent, { type: "finish" }>> {
   for await (const event of provider.stream(request)) {
     // Text is not streamed to the user, because its claims must be checked first.
     if (event.type === "finish") return event;

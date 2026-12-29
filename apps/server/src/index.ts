@@ -1,19 +1,21 @@
 import { serve } from "@hono/node-server";
 import { getConnInfo } from "@hono/node-server/conninfo";
-import { connect, serviceClockFrom } from "@twiggy/commerce";
+import { assertDatabaseReady, connect, serviceClockFrom, stopWithHint } from "@twiggy/commerce";
 import { DEFAULT_LIMITS, providerFromConfig } from "@twiggy/genie";
 import { createApp } from "./app.ts";
 import { clientIp } from "./client-ip.ts";
 import { readConfig } from "./config.ts";
 import { voiceFromConfig } from "./voice/elevenlabs.ts";
 
-const config = readConfig(process.env);
+const config = settings();
 // One line of JSON for every model call. It holds no text, user or key.
 const llm = providerFromConfig(config, {
   record: (call) => (call.permanent ? console.error : console.log)(JSON.stringify(call)),
 });
 const voice = voiceFromConfig(config);
 const { db, pool } = connect(config.DATABASE_URL);
+// Before listening, so that a wrong setup is seen here and not by the first visitor.
+await assertDatabaseReady(db).catch(stopWithHint);
 const app = createApp(
   {
     db,
@@ -33,6 +35,7 @@ const app = createApp(
     llm,
     genieLimits: { ...DEFAULT_LIMITS, maxInputTokens: config.LLM_INPUT_TOKEN_BUDGET },
     voice,
+    log: (request) => console.log(JSON.stringify(request)),
   },
 );
 
@@ -53,7 +56,24 @@ const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.POR
   );
 });
 
+server.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code === "EADDRINUSE") {
+    console.error(
+      `Port ${config.PORT} is already in use. Stop the program that uses it, or set another PORT in .env.`,
+    );
+  } else console.error(error);
+  process.exit(1);
+});
+
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   // Answers that have started are finished, so an order that is being placed is not cut off.
   process.once(signal, () => server.close(() => void pool.end()));
+}
+
+function settings() {
+  try {
+    return readConfig(process.env);
+  } catch (error) {
+    return stopWithHint(error);
+  }
 }

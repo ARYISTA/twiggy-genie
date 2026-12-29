@@ -18,3 +18,8 @@ export function throwIfProblems(problems: Problem[]) {
   const [first] = problems;
   if (first) throw new CommerceError(first.code, first.message, { ...first.details, problems });
 }
+
+/** A mistake in the setup. Its message says what to do, so nobody needs a stack trace. */
+export class SetupError extends Error {
+  override name = "SetupError";
+}

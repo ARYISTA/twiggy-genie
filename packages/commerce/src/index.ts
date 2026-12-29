@@ -11,3 +11,4 @@ export * from "./errors.ts";
 export * from "./orders/orders.ts";
 export { previewOrder } from "./orders/quotes.ts";
 export { ALLERGEN_WORDS, resolveAllergens } from "./policy/policy.ts";
+export * from "./setup.ts";
