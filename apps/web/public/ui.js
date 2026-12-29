@@ -51,6 +51,36 @@ export function toast(/** @type {string} */ message) {
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.classList.remove("shown"), 5000);
 }
+/** Tells people who use a screen reader what others can see. @param {string} message */
+export function announce(message) {
+  const el = $("announcer");
+  el.textContent = "";
+  // A change is read aloud, so the same words twice need a moment without any.
+  setTimeout(() => (el.textContent = message), 50);
+}
+
+const nameOf = (/** @type {Element} */ el) => el.getAttribute("aria-label") ?? el.textContent;
+/**
+ * Call it before drawing a part of the page again, and the function it returns afterwards. If the control that had the
+ * focus was replaced, its successor with the same name gets the focus, or else the nearest heading.
+ */
+export function keepFocus() {
+  const held = document.activeElement;
+  // Taken now, because a control that is not on the page any more has no surroundings.
+  /** @type {Element[]} */
+  const areas = [];
+  for (let el = held?.parentElement?.closest("[id], .tracker"); el;)
+    (areas.push(el), (el = el.parentElement?.closest("[id], .tracker")));
+  return () => {
+    if (!held || held.isConnected || document.activeElement !== document.body) return;
+    const same = [...(areas[0]?.querySelectorAll("button, a[href], input, select, textarea") ?? [])].find(
+      (el) => nameOf(el) === nameOf(held) && !el.matches(":disabled"),
+    );
+    const heading = areas.map((el) => el.querySelector('[tabindex="-1"]')).find(Boolean);
+    /** @type {HTMLElement | undefined} */ (same ?? heading)?.focus({ preventScroll: true });
+  };
+}
+
 export const messageOf = (/** @type {unknown} */ e) => {
   if (!(e instanceof ApiError)) {
     console.error(e);
@@ -60,11 +90,16 @@ export const messageOf = (/** @type {unknown} */ e) => {
   return issue ? `${words(issue.field || "Form")}: ${issue.message}` : e.message;
 };
 
-/** Runs work for one button or form and shows what went wrong. @param {any} el @param {() => Promise<void>} work */
+/**
+ * Runs work for one button or form and shows what went wrong. The buttons are only marked as disabled, because one that
+ * really is would lose the focus. @param {any} el @param {() => Promise<void>} work
+ */
 export async function during(el, work) {
-  const controls = el.tagName === "FORM" ? [...el.querySelectorAll("button")] : [el];
-  if (controls.some((c) => c.disabled)) return;
-  controls.forEach((c) => (c.disabled = true));
+  if (el.disabled || el.getAttribute("aria-busy") === "true") return;
+  /** @type {Element[]} */
+  const buttons =
+    el.tagName === "FORM" ? [...el.querySelectorAll("button")] : el.tagName === "BUTTON" ? [el] : [];
+  buttons.forEach((b) => b.setAttribute("aria-disabled", "true"));
   const error = el.querySelector?.(".error");
   if (error) error.textContent = "";
   el.setAttribute("aria-busy", "true");
@@ -76,13 +111,15 @@ export async function during(el, work) {
     else toast(messageOf(e));
   } finally {
     el.removeAttribute("aria-busy");
-    controls.forEach((c) => (c.disabled = false));
+    buttons.forEach((b) => b.removeAttribute("aria-disabled"));
   }
 }
 
 /** @param {string} kind @param {any[]} children */
 export function dialog(kind, ...children) {
-  const el = h("dialog", { class: `sheet ${kind}`, onclose: () => el.remove() }, children);
+  // The browser gives the focus back, but not when the button behind the dialog was drawn again.
+  const restore = keepFocus();
+  const el = h("dialog", { class: `sheet ${kind}`, onclose: () => (el.remove(), restore()) }, children);
   const heading = el.querySelector("h2");
   if (heading) {
     heading.id = "dialog-title";
