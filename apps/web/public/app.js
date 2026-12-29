@@ -12,7 +12,7 @@ import { openSettings, showLimits } from "./profile.js";
 import { loadMenu, loadShops, menuPage, shopsPage } from "./shops.js";
 import { icon, pixels, reveal, settle } from "./stage.js";
 import { api, app, draft, keepDraft, store, TOKEN } from "./state.js";
-import { $, fill, h, messageOf, toast } from "./ui.js";
+import { $, dialog, fill, h, messageOf, toast } from "./ui.js";
 import { quiet, render, resetVoice } from "./voice.js";
 import { showForm, showLanding } from "./welcome.js";
 
@@ -49,7 +49,7 @@ function show() {
     current = behind = "";
     document.title = "Twiggy Genie: order food by chatting";
     window.scrollTo(0, 0);
-    return showLanding(home, arrived);
+    return showLanding(home, arrived, signOut);
   }
   fill(home);
   render();
@@ -131,6 +131,12 @@ async function enter() {
           onclick: () => openSettings(signOut),
           title: "Change your profile",
         }),
+        h(
+          "button",
+          { class: "log-out", title: "Log out", onclick: signOut },
+          icon("exit"),
+          h("span", null, "Log out"),
+        ),
         soundButton(),
         h(
           "button",
@@ -170,10 +176,25 @@ app.signedOut = () => {
   leave("login");
   toast("Please log in again.");
 };
-async function signOut() {
+async function logOut() {
   await api.logOut();
   store.clear();
   leave("");
+}
+/** A test user has no password, so logging out is final for them, and they are asked first. */
+function signOut() {
+  if (app.profile.email) return void logOut();
+  const el = dialog(
+    "leave",
+    h("h2", null, "Log out of this test user?"),
+    h("p", null, "It has no email or password, so you cannot come back to its cart, orders and chat."),
+    h(
+      "div",
+      { class: "actions" },
+      h("button", { type: "button", onclick: () => el.close() }, "Stay"),
+      h("button", { type: "button", class: "danger", onclick: () => (el.close(), void logOut()) }, "Log out"),
+    ),
+  );
 }
 
 // ---------- A phone's keyboard ----------

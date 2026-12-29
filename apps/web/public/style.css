@@ -1414,11 +1414,14 @@ button.switch {
 .limits {
   --edge-colour: var(--line);
   --lip: transparent;
-  flex: none;
+  /* A long list of allergies is cut short before anything leaves the screen. */
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 0.35rem 0.8rem;
   font-size: 0.88rem;
 }
 .limits strong {
+  flex: none;
   white-space: nowrap;
 }
 .limits .more {
@@ -1428,6 +1431,12 @@ button.switch {
   white-space: nowrap;
   font-weight: 450;
   color: var(--soft);
+}
+.log-out {
+  --edge-colour: var(--line);
+  --lip: transparent;
+  flex: none;
+  padding-inline: 0.8rem;
 }
 .cart-button,
 .bar .back {
@@ -2296,11 +2305,29 @@ button.switch {
     pointer-events: auto;
   }
 }
-@media (max-width: 960px) {
+/* From here on the cart is a button too, so the header keeps only signs. */
+@media (max-width: 1079px) {
   .limits .more,
   .bar .logo span:not(.unseen),
   .cart-button span {
     display: none;
+  }
+  /* Only the sign is shown. The words stay for screen readers. */
+  .log-out span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 860px) {
+  .bar {
+    gap: var(--s2);
+    padding-inline: var(--s3);
+  }
+  .main-nav {
+    margin-left: 0;
+  }
+  .main-nav a {
+    padding-inline: var(--s2);
   }
 }
 @media (max-width: 900px) {
@@ -2705,6 +2732,18 @@ button.switch {
   .shell:has(#page-genie:not([hidden])) .limits strong {
     position: absolute;
     clip-path: inset(50%);
+  }
+}
+@media (max-width: 430px) {
+  .limits strong {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 380px) {
+  .bar {
+    gap: 3px;
+    padding-inline: 3px;
   }
 }
 @media (max-width: 360px) {
