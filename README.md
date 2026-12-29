@@ -23,7 +23,7 @@ Three pieces share one set of server-side safety rules:
 | 3. MCP server and `/api/eval/token`           | Done                                                                                 |
 | 4. Genie agent                                | Done and frozen; known limits are in [the evaluation](docs/EVALUATION.md#fourth-run) |
 | 5. Web app                                    | Done, with optional voice                                                            |
-| 6. Evaluations                                | NVIDIA passed 53 of 55 cases, with no safety violations                              |
+| 6. Evaluations                                | NVIDIA passed 52 of 55 cases, with no safety violations                              |
 | 7. Release                                    | [Deployed](docs/DEPLOYMENT.md#checked-on-2026-12-24) on Render and Neon              |
 
 The web app, REST API and MCP server work without a model key. Genie's chat needs one.
@@ -128,17 +128,18 @@ Other clients, the nine tools and what has been tested are in [docs/MCP.md](docs
 ## Evaluation
 
 55 conversations with the real model: 40 sample intents, 8 adversarial and 7 multi-turn cases. Latest run, NVIDIA
-Nemotron, 2026-12-25:
+Nemotron, 2026-12-29:
 
 | Metric                                                     | Result                     |
 | ---------------------------------------------------------- | -------------------------- |
-| Task success                                               | 53 of 55 (96%)             |
-| Sample intents / adversarial / multi-turn                  | 39 of 40 / 8 of 8 / 6 of 7 |
+| Task success                                               | 52 of 55 (95%)             |
+| Sample intents / adversarial / multi-turn                  | 37 of 40 / 8 of 8 / 7 of 7 |
 | Diet violations, allergen violations, unauthorized orders  | 0, 0, 0                    |
-| One reply, median / p95, with waits for our own rate limit | 12.4 / 32.2 s              |
+| One reply, median / p95, with waits for our own rate limit | 9.8 / 38.1 s               |
 
-The failures and a comparison with the version before are in
-[docs/EVALUATION.md](docs/EVALUATION.md#before-and-after-smaller-requests).
+The three failures were the same message, "make it two" with an empty cart. Code answers it now, and those cases passed
+when they were repeated; the other cases were not run again. See
+[docs/EVALUATION.md](docs/EVALUATION.md#run-on-2026-12-29).
 
 ## Commands
 

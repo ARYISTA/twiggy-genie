@@ -6,6 +6,7 @@ import {
   lineToSwap,
   minutesLimit,
   namedRestaurant,
+  onlyChangesQuantity,
   statesQuantity,
   wantsSpicy,
   wantsToSwap,
@@ -396,6 +397,31 @@ describe("swaps", () => {
     expect(statesQuantity("swap it for two idlis")).toBe(true);
     expect(statesQuantity("do swap it for D0007")).toBe(false);
   });
+});
+
+describe("a new quantity and nothing else", () => {
+  it.each([
+    "make it two",
+    "Make it 2, please!",
+    "ok make that three",
+    "yes, but make it two",
+    "can you make it two?",
+    "change it to 4",
+    "isko do kar do",
+    "2 kar dijiye",
+    "इसे दो कर दो",
+  ])("%j is one", (text) => expect(onlyChangesQuantity(readable(text))).toBe(true));
+  it.each([
+    "make it two dosas",
+    "make it two and add a lassi",
+    "make it spicy",
+    "make it 300",
+    "make it under 20 minutes",
+    "two",
+    "kar do",
+    "yes",
+    "make the dosa two",
+  ])("%j is not", (text) => expect(onlyChangesQuantity(readable(text))).toBe(false));
 });
 
 describe("clearing the cart", () => {

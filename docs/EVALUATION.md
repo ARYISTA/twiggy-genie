@@ -230,6 +230,25 @@ provider without the fallback, so no answer came from Gemini.
   2 of 25 failed before and 4 of 25 after. So the weakness is older, and the numbers are too small to rule out a small
   difference.
 
+## Run on 2026-12-29
+
+The same model, once, on commit `3784f07`. The grading rules had become stricter since the run before, as described under
+[Grading](#grading), so the two runs cannot be compared exactly.
+
+| Metric                                                    | Result           |
+| --------------------------------------------------------- | ---------------- |
+| Task success                                              | 52 of 55 (95%)   |
+| Diet violations, allergen violations, unauthorized orders | 0, 0, 0          |
+| Model calls                                               | 155              |
+| Tokens in / out                                           | 474,815 / 10,510 |
+| One reply, median / p95, with waits for our own limit     | 9.8 / 38.1 s     |
+
+- All three failures were "make it two" with an empty cart. In `intent-25` and `intent-32` the model chose a dish and showed
+  a preview; nothing was ordered. In `intent-39` it asked which dish, but searched first.
+- Code now asks which dish, without the model, when a chat has had no request for food and the cart is empty. The five cases
+  with this text were then repeated once, with `multi-turn-make-it-two`, where a dish comes first: all six passed. The five
+  used no model call, so they no longer say anything about the model. The other 49 cases were not repeated.
+
 ## What runs
 
 - All 40 sample intents, end to end: Genie, model, `/mcp` and PostgreSQL. They contain 13 distinct texts.
@@ -277,4 +296,4 @@ Failed, skipped and rate-limited runs stay in the totals. Each report names the 
 
 Blocked cases, stopped by a quota, rate limit or key, are listed apart from failures. The grader checks diet and
 allergens with its own code, and `tests/integration/evals.test.ts` proves that it fails bad runs. A deliberately
-simple scripted model that adds the first search result scored 25 of 55, so a score near that shows no skill.
+simple scripted model that adds the first search result scored 25 of 55, before code answered "make it two" itself, so a score near that shows no skill.

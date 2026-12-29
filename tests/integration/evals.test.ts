@@ -320,7 +320,7 @@ describe("grading what the server should never allow", () => {
 it("keeps blocked and missing cases visible in the summary", async () => {
   const results = [
     await run(intent(4), [{ text: "What would you like?" }]),
-    await run(intent(11), [new LlmError("fake", "rate_limited", "wait")]),
+    await run(intent(1), [new LlmError("fake", "rate_limited", "wait")]),
   ];
   const summary = summarise({
     provider: "fake",

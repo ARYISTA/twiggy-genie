@@ -66,6 +66,11 @@ export const LINES = {
     "Kya khane ka mood hai? Dish, cuisine, spice level ya price limit bata do.",
     "क्या खाने का मन है? कोई डिश, खाने का प्रकार, तीखापन या कीमत की सीमा बताइए।",
   ),
+  whichDish: line(
+    "Which dish do you mean? Your cart is empty, so tell me the dish and how many you would like.",
+    "Kaunsi dish? Aapka cart khali hai, to dish ka naam aur kitni chahiye, dono bata do.",
+    "कौन सी डिश? आपका कार्ट खाली है, तो डिश का नाम और कितनी चाहिए, दोनों बताइए।",
+  ),
   whichAllergy: line(
     "Which food are you allergic to? Name it, such as peanuts or milk, and I will leave it out. If there is none, say **no allergies**. I have not added or ordered anything.",
     "Aapko kis cheez se allergy hai? Naam bata do, jaise peanut ya doodh, main use nahi dikhaunga. Agar koi allergy nahi hai to **no allergies** boliye. Abhi kuch add ya order nahi hua.",

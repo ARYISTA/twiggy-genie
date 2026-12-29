@@ -70,6 +70,52 @@ it("orders over several turns: search, preview, make it two, swap, yes, track, c
   expect(await c.orders()).toMatchObject([{ status: "CANCELLED" }]);
 });
 
+describe("'make it two' without a dish before it", () => {
+  const search = { calls: [{ name: "search_restaurants", arguments: { query: "dosa" } }] };
+
+  it.each([
+    ["make it two", "Which dish do you mean?"],
+    ["isko do kar do", "Kaunsi dish?"],
+    ["इसे दो कर दो", "कौन सी डिश?"],
+  ])("answers %j with a question and does nothing else", async (text, question) => {
+    const c = await chat(t, []);
+    const r = await c.say(text);
+    expect(r).toMatchObject({ outcome: "replied", tools: [], usage: { model_calls: 0 } });
+    expect(r.reply).toContain(question);
+    expect((await c.cart()).items).toEqual([]);
+  });
+
+  it("asks also after a request that named no food, and the answer goes to the model", async () => {
+    const c = await chat(t, [{ calls: [add("D0001", 2), preview] }]);
+    await c.say("something nice");
+    expect((await c.say("make it two")).usage.model_calls).toBe(0);
+    expect((await c.say("two mysore masala dosas")).reply).toContain("2 × Mysore Masala Dosa");
+  });
+
+  it("changes a dish that the user put into the cart on the page", async () => {
+    const c = await chat(t, [{ calls: [add("D0001", 2, "set"), preview] }]);
+    const added = await c.request("/api/cart/items", {
+      method: "POST",
+      body: JSON.stringify({ dish_id: "D0001", quantity: 1 }),
+    });
+    expect(added.status).toBeLessThan(300);
+    expect((await c.say("make it two")).reply).toContain("2 × Mysore Masala Dosa");
+  });
+
+  it("leaves it to the model once dishes were offered or a dish was asked for", async () => {
+    const offered = await chat(t, [
+      search,
+      { text: "How about the Mysore Masala Dosa?" },
+      { text: "Two of it?" },
+    ]);
+    await offered.say("a dosa please");
+    expect((await offered.say("make it two")).usage.model_calls).toBe(1);
+    const asked = await chat(t, [{ text: "Which size would you like?" }, { text: "Two, and which size?" }]);
+    await asked.say("a masala dosa please");
+    expect((await asked.say("make it two")).usage.model_calls).toBe(1);
+  });
+});
+
 it("reads only the newest turns of a long chat, and goes on after old ones are removed", async () => {
   const { conversationTurns: table } = schema;
   const c = await chat(t, [{ text: "Hello again." }, { text: "And again." }]);
