@@ -21,9 +21,11 @@ export function cuisineOf(id) {
 }
 
 const filter = { query: "", cuisine: "", cheap: false, fast: false, spicy: false };
-/** Every cuisine in the user's city, from the first list without filters. @type {string[]} */
+/** Every cuisine in the user's city, from a list without filters. @type {string[]} */
 let offered = [];
+/** The latest list and the latest menu that were asked for. An older answer is dropped. */
 let asked = 0;
+let askedMenu = 0;
 let typing = 0;
 
 export function shopsPage() {
@@ -78,13 +80,15 @@ const chip = (name, on, toggle, art) =>
 function drawFilters(focus) {
   const box = $("filters");
   const at = box.scrollLeft;
+  // The chosen cuisine is always there, or it could not be switched off.
+  const cuisinesShown = [...new Set([...offered, filter.cuisine])].filter(Boolean).sort();
   fill(
     box,
     chip("Spicy", filter.spicy, () => (filter.spicy = !filter.spicy), icon("chilli")),
     chip("Under ₹200", filter.cheap, () => (filter.cheap = !filter.cheap)),
     chip("Within 30 min", filter.fast, () => (filter.fast = !filter.fast), icon("clock")),
-    offered.length > 0 && h("i", { class: "gap" }),
-    offered.map((c) =>
+    cuisinesShown.length > 0 && h("i", { class: "gap" }),
+    cuisinesShown.map((c) =>
       chip(
         c,
         filter.cuisine === c,
@@ -108,19 +112,25 @@ export async function loadShops() {
   grid.setAttribute("aria-busy", "true");
   const plain = !filter.query && !filter.cuisine && !filter.cheap && !filter.fast && !filter.spicy;
   try {
-    const found = await api.restaurants({
-      query: filter.query,
-      cuisine: filter.cuisine,
-      max_price: filter.cheap ? 200 : undefined,
-      max_eta_minutes: filter.fast ? 30 : undefined,
-      min_spice: filter.spicy ? 4 : undefined,
-      limit: 20,
-    });
+    const [found, every] = await Promise.all([
+      api.restaurants({
+        query: filter.query,
+        cuisine: filter.cuisine,
+        max_price: filter.cheap ? 200 : undefined,
+        max_eta_minutes: filter.fast ? 30 : undefined,
+        min_spice: filter.spicy ? 4 : undefined,
+        limit: 20,
+      }),
+      // The cuisines are not known yet, and a filtered list would not show them all.
+      !plain && !offered.length ? api.restaurants({ limit: 20 }) : null,
+    ]);
     if (mine !== asked || !grid.isConnected) return;
     for (const r of found.restaurants) cuisines.set(r.id, Promise.resolve(r.cuisine));
-    if (plain) {
-      offered = [...new Set(found.restaurants.map((r) => r.cuisine))].sort();
-      drawFilters();
+    const all = plain ? found : every;
+    if (all) {
+      offered = [...new Set(all.restaurants.map((r) => r.cuisine))];
+      const held = $("filters").contains(document.activeElement) ? document.activeElement?.textContent : null;
+      drawFilters(held ?? undefined);
     }
     $("shops-title").textContent = `Open now in ${found.deliver_to.city}`;
     const hidden = found.blocked.count;
@@ -226,10 +236,10 @@ export async function loadMenu(id) {
     h("div", { class: "bone banner-bone" }),
     h("div", { class: "dish-grid" }, bones(6, "dish-bone")),
   );
-  const mine = ++asked;
+  const mine = ++askedMenu;
   try {
     const found = await api.menu(id);
-    if (mine !== asked || !page.isConnected) return;
+    if (mine !== askedMenu || !page.isConnected) return;
     const { restaurant: r } = found;
     cuisines.set(r.id, Promise.resolve(r.cuisine));
     const good = found.dishes.filter((d) => d.can_order);
@@ -286,7 +296,7 @@ export async function loadMenu(id) {
     cascade([...page.querySelectorAll(".dish-card")]);
     syncMenu();
   } catch (e) {
-    if (mine === asked)
+    if (mine === askedMenu)
       fill(
         page,
         back,
@@ -375,6 +385,9 @@ export function syncMenu() {
 }
 /** After a change of the profile, other dishes may be shown. */
 export function forgetShops() {
+  // Answers that are still on their way were made for the old profile.
+  asked++;
+  askedMenu++;
   menu = null;
   offered = [];
   const page = $("page-menu");
