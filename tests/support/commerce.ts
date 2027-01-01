@@ -12,7 +12,8 @@ import { loadDataset } from "../../packages/commerce/src/seed/dataset.ts";
 import { seedCatalogue } from "../../packages/commerce/src/seed/seed.ts";
 import { createTestDatabase } from "./database.ts";
 
-export const START = new Date("2026-12-23T13:30:00Z");
+/** Today at 19:00 in India. Not a fixed day: the MCP library compares a token's expiry with the real clock. */
+export const START = new Date(new Date().setUTCHours(13, 30, 0, 0));
 
 /** A seeded database with a clock that moves only when a test moves it. */
 export async function createTestCommerce() {
