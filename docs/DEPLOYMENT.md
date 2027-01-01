@@ -72,6 +72,22 @@ Against the live server, commit `4e9b782`:
 Seen, not fixed: Genie answered one Hinglish request in English, and mentioned a refund, which the app does not have. The
 order itself was cancelled correctly.
 
+## Restart after an outage
+
+On 2026-12-31 Render stopped the free instance and did not start another one for about 17 hours, although UptimeRobot
+requested the page every 5 minutes. [`auto-restart.yml`](../.github/workflows/auto-restart.yml) now checks
+`/health/live` about every 15 minutes. If the site stays down for about 3 minutes, it restarts the service. If that does not
+help, it deploys the commit that was live again, at most once in 6 hours. It leaves a suspended service and a running
+deployment alone.
+
+1. In Render, create a key under **Account Settings → API Keys**. Treat it like a password.
+2. Save it as the repository secret `RENDER_API_KEY`: `gh secret set RENDER_API_KEY`.
+3. Run the workflow once by hand: `gh workflow run auto-restart.yml`. That run also checks the key.
+
+For a service of your own, change the address, the service ID and the repository name in the workflow. GitHub can start
+scheduled runs late, and turns them off in a public repository after 60 days without activity. To take the site down on
+purpose, suspend the service in Render.
+
 ## Run the image yourself
 
 ```bash

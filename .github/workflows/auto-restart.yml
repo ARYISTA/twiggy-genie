@@ -1,0 +1,30 @@
+name: Auto-restart
+on:
+  schedule:
+    # Not on the hour, when GitHub delays scheduled runs the most.
+    - cron: "7-59/15 * * * *"
+  # By hand, it also checks that RENDER_API_KEY works.
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: auto-restart
+  cancel-in-progress: false
+jobs:
+  check:
+    # Forks have no key and must not watch this site.
+    if: github.repository == 'ARYISTA/twiggy-genie'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node scripts/auto-restart.ts
+        env:
+          SITE_URL: https://twiggy-genie-app.onrender.com
+          RENDER_SERVICE_ID: srv-dcmll6mi0phs738ugndg
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          CHECK_KEY: ${{ github.event_name == 'workflow_dispatch' }}
